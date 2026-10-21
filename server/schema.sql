@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS list_views (
 CREATE TABLE IF NOT EXISTS records (
   id TEXT PRIMARY KEY, object TEXT NOT NULL, name TEXT, owner_id TEXT, data TEXT NOT NULL,
   created_at TEXT NOT NULL, created_by TEXT, updated_at TEXT NOT NULL, updated_by TEXT, deleted_at TEXT,
-  deleted_by TEXT
+  deleted_by TEXT, deleted_parent TEXT
 );
 CREATE INDEX IF NOT EXISTS records_object ON records (object, deleted_at);
 CREATE INDEX IF NOT EXISTS records_owner ON records (owner_id);
