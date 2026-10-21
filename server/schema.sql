@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS fields (
   required INTEGER NOT NULL DEFAULT 0, is_unique INTEGER NOT NULL DEFAULT 0, picklist TEXT,
   reference_to TEXT, cascade INTEGER NOT NULL DEFAULT 0, formula TEXT, rollup TEXT, autonumber TEXT,
   default_value TEXT, searchable INTEGER NOT NULL DEFAULT 0, custom INTEGER NOT NULL DEFAULT 0,
-  readonly INTEGER NOT NULL DEFAULT 0, help TEXT, sort INTEGER NOT NULL DEFAULT 0,
+  readonly INTEGER NOT NULL DEFAULT 0, return_type TEXT, help TEXT, sort INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (object, name)
 );
 CREATE TABLE IF NOT EXISTS layouts (
