@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>yac-crm implementation plan</title>
+<style>
+body{font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 16px;color:#1d1d1f}
+h1{font-size:26px;margin-bottom:4px}h2{margin-top:36px;border-bottom:1px solid #ddd;padding-bottom:4px}h3{margin-top:28px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}
+code,pre{font:13px ui-monospace,Menlo,monospace;background:#f5f5f7}pre{padding:10px;overflow-x:auto}
+.task{border-left:3px solid #6b5bd6;padding-left:14px;margin:22px 0}.note{color:#555}
+</style></head><body>
+<h1>yac-crm implementation plan</h1>
+<p class="lede">Builds the CRM in <code>docs/specs/2026-10-22-crm-design.md</code>: a metadata-driven record engine with Salesforce-style screens on Kasumi.</p>
+
+<blockquote><b>For agentic workers:</b> use <code>subagent-driven-development</code> or <code>executing-plans</code>, task by task. Each task goes through <code>test-driven-development</code>. Steps are checkboxes.</blockquote>
+
+<p><b>Goal:</b> a running local CRM with all spec features, its own git history, and tests for non-trivial logic.</p>
+<p><b>Architecture:</b> a Node server (Express + built-in <code>node:sqlite</code>) owns metadata, records, sharing, automation and reports behind a REST API under <code>/api</code>. A Vite + React SPA renders one generic list view and record page for any object, plus purpose-built pipeline, conversion, reports, dashboards, calendar and Setup screens using Kasumi components only.</p>
+<p><b>Tech stack:</b> Node 22.23 (ESM JS), Express 4, node:sqlite, node:test; React 18, react-router-dom 6, Vite, Tailwind 3, <code>@kasumi/ui</code> (file: link), lucide-react, recharts; Playwright for e2e.</p>
+
+<h2>Global constraints</h2>
+<ul>
+<li>Local only: commit, never push, never add a remote. Dev DB is <code>data/crm.db</code> (gitignored), created and seeded by this app.</li>
+<li>No Salesforce name, logo, trademarks, visual skin, code or assets. Product copy says "CRM"; working name <code>yac-crm</code>.</li>
+<li>UI: Kasumi components only (<code>designSystemGuard</code> lint). Kasumi itself is not edited; brand lives in this repo.</li>
+<li><code>"@kasumi/ui": "file:../kasumi"</code>; <code>kasumi()</code> Vite plugin; <code>sharedTailwindConfig</code> + <code>kasumiContent</code>; dedupe <code>recharts</code> too.</li>
+<li>Nothing hard-deleted: records soft-delete to the recycle bin.</li>
+<li>Email is logged as an activity, never sent.</li>
+<li>User-visible strings in <code>web/src/copy.js</code>. No narrating comments, no console.log.</li>
+<li>Memory budget: one test run at a time, ≤3 Playwright tabs, kill by PID.</li>
+<li>Formulas, validation and automation criteria go through <code>server/expr.js</code>, never <code>eval</code>/<code>Function</code>. All SQL is parameterised; field names are checked against metadata before being placed in <code>json_extract</code> paths.</li>
+</ul>
+
+<h2>File map</h2>
+<table>
+<tr><th>File</th><th>Responsibility</th></tr>
+<tr><td>server/db.js</td><td><code>openDb(file)</code>: open SQLite, run schema, WAL, foreign keys</td></tr>
+<tr><td>server/schema.sql</td><td>Tables: users, roles, sessions, objects, fields, layouts, list_views, records, field_history, validation_rules, automations, reports, dashboards, sharing</td></tr>
+<tr><td>server/expr.js</td><td>Formula language: tokenize, parse, evaluate</td></tr>
+<tr><td>server/standard-objects.js</td><td>Definitions of standard objects, fields, picklists, layouts, default list views</td></tr>
+<tr><td>server/metadata.js</td><td>Read/write objects, fields, layouts, list views, rules; seed standard metadata</td></tr>
+<tr><td>server/sharing.js</td><td>Role hierarchy, org-wide defaults, visibility SQL, canEdit</td></tr>
+<tr><td>server/query.js</td><td>Filters + sort + search → parameterised SQL</td></tr>
+<tr><td>server/records.js</td><td>Record CRUD pipeline: coerce, defaults, autonumber, formulas, validation, history, roll-ups, automation, soft delete/restore, related lists, timeline</td></tr>
+<tr><td>server/automation.js</td><td>Run matching automation rules after save</td></tr>
+<tr><td>server/convert.js</td><td>Lead conversion</td></tr>
+<tr><td>server/quotes.js</td><td>Quote from opportunity</td></tr>
+<tr><td>server/reports.js</td><td>Run report (group, aggregate, chart data), forecast</td></tr>
+<tr><td>server/csv.js</td><td>CSV parse/stringify</td></tr>
+<tr><td>server/auth.js</td><td>scrypt passwords, session tokens (stored hashed), middleware</td></tr>
+<tr><td>server/api.js</td><td>Express routes</td></tr>
+<tr><td>server/seed.js</td><td>Demo users, roles and records</td></tr>
+<tr><td>server/index.js</td><td>Start on port 4400</td></tr>
+<tr><td>web/…</td><td>SPA (Task 11+)</td></tr>
+<tr><td>test/*.test.js</td><td>node:test unit/integration tests against an in-memory DB</td></tr>
+<tr><td>e2e/*.spec.js</td><td>Playwright journeys</td></tr>
+</table>
+
+<h2>Core data shapes</h2>
+<pre>
+Field   { object, name, label, type, required, unique, picklist: string[], referenceTo: string|null,
+          cascade: bool, formula: string|null, rollup: {child, via, fn, field}|null,
+          autonumber: {format, next}|null, defaultValue, searchable, custom: bool, sort }
+  type ∈ text textarea number currency percent date datetime checkbox picklist multipicklist
+         email phone url lookup formula rollup autonumber
+Record  { id, object, name, ownerId, ...fieldValues, createdAt, createdBy, updatedAt, updatedBy }
+Filter  { field, op, value }  op ∈ eq ne contains starts gt gte lt lte in blank notblank
+          date values may be TODAY | THIS_WEEK | THIS_MONTH | THIS_QUARTER | THIS_YEAR | LAST_N_DAYS:n | NEXT_N_DAYS:n
+ListView{ id, object, name, ownerId, shared, scope:'mine'|'all', filters, columns, sort:{field,dir} }
+Ctx     { db, user:{id, roleId, profile:'admin'|'standard'} }
+</pre>
+
+<h2>Tasks</h2>
+
+<div class="task"><h3>Task 1: Scaffold, DB, schema</h3>
+<p><b>Files:</b> create package.json, .gitignore, server/db.js, server/schema.sql, test/helpers.js, test/db.test.js</p>
+<p><b>Produces:</b> <code>openDb(file=':memory:') → DatabaseSync</code>; <code>test/helpers.js: freshDb() → {db, admin, rep}</code> (seeded metadata, admin + one standard user).</p>
+<ul>
+<li>[ ] Write test: <code>openDb(':memory:')</code> creates every table in schema.sql (query sqlite_master).</li>
+<li>[ ] Run <code>node --test test/</code> → FAIL (module missing).</li>
+<li>[ ] Implement db.js + schema.sql. records: <code>id TEXT PK, object TEXT, name TEXT, owner_id TEXT, data TEXT JSON, created_at, created_by, updated_at, updated_by, deleted_at</code>, index on (object, deleted_at), (owner_id).</li>
+<li>[ ] PASS, commit <code>feat(db): schema and sqlite bootstrap</code>.</li>
+</ul></div>
+
+<div class="task"><h3>Task 2: Expression engine</h3>
+<p><b>Files:</b> server/expr.js, test/expr.test.js</p>
+<p><b>Produces:</b> <code>compile(src) → (record, ctx?) → value</code>; throws <code>ExprError</code> with position on bad syntax. <code>ctx = {prior?: record, isNew?: bool, today?: Date}</code>.</p>
+<p>Grammar: literals (number, 'string', "string", TRUE, FALSE, NULL), identifiers (field names, case-insensitive), <code>+ - * / &amp;</code>, comparisons <code>= == != &lt;&gt; &lt; &gt; &lt;= &gt;=</code>, <code>&amp;&amp; ||</code>, unary <code>- !</code>, parentheses, function calls. Functions: IF AND OR NOT ISBLANK ISPICKVAL INCLUDES TODAY NOW LEN UPPER LOWER TRIM TEXT VALUE ROUND FLOOR CEILING ABS MAX MIN CONTAINS BEGINS ISNEW ISCHANGED PRIORVALUE BLANKVALUE CASE DATE YEAR MONTH DAY. Date ± number adds days; date − date gives days.</p>
+<pre>
+test('arithmetic and precedence', () =&gt; assert.equal(compile('1 + 2 * 3')({}), 7));
+test('fields are case-insensitive', () =&gt; assert.equal(compile('Amount * probability / 100')({amount: 1000, probability: 20}), 200));
+test('string concat', () =&gt; assert.equal(compile("firstName &amp; ' ' &amp; lastName")({firstName:'Ada', lastName:'L'}), 'Ada L'));
+test('IF/ISBLANK', () =&gt; assert.equal(compile("IF(ISBLANK(email), 'none', email)")({}), 'none'));
+test('ISPICKVAL', () =&gt; assert.equal(compile("ISPICKVAL(stage, 'Closed Won')")({stage:'Closed Won'}), true));
+test('date math', () =&gt; assert.equal(compile('closeDate - TODAY()')({closeDate:'2026-01-11'}, {today:new Date('2026-01-01')}), 10));
+test('ISCHANGED/PRIORVALUE', () =&gt; { const f = compile("ISCHANGED(stage) &amp;&amp; PRIORVALUE(stage) = 'Prospecting'");
+  assert.equal(f({stage:'Qualification'}, {prior:{stage:'Prospecting'}}), true); });
+test('null-safe compare', () =&gt; assert.equal(compile('amount &gt; 100')({}), false));
+test('syntax error has position', () =&gt; assert.throws(() =&gt; compile('1 +'), /position 3/));
+test('unknown function rejected', () =&gt; assert.throws(() =&gt; compile('EVAL(1)'), /Unknown function EVAL/));
+test('no prototype access', () =&gt; assert.equal(compile('constructor')({}), null));
+</pre>
+<ul><li>[ ] Tests → FAIL → implement recursive-descent parser + evaluator (lookups via own-property only) → PASS → commit <code>feat(expr): formula language</code>.</li></ul></div>
+
+<div class="task"><h3>Task 3: Standard metadata + metadata service</h3>
+<p><b>Files:</b> server/standard-objects.js, server/metadata.js, test/metadata.test.js</p>
+<p><b>Produces:</b> <code>seedMetadata(db)</code>, <code>listObjects(db)</code>, <code>getObject(db, name) → {name,label,plural,prefix,custom,nameField,sharing,fields[],layout,pathField}</code>, <code>getField(db,obj,name)</code>, <code>createObject(db,{label,plural})</code> (api name <code>Label_c</code>-style: <code>snake(label)+'__c'</code>), <code>createField(db,obj,def)</code>, <code>updateField</code>, <code>deleteField</code> (custom only), <code>saveLayout</code>, list-view CRUD, validation-rule CRUD, automation CRUD.</p>
+<p>Standard objects (api name, prefix): account 001, contact 003, lead 00Q, opportunity 006, opportunity_line_item 00k, product 01t, pricebook 01s, pricebook_entry 01u, quote 0Q0, quote_line_item 0QL, campaign 701, campaign_member 00v, case 500, task 00T, event 00U, note 002. Fields mirror Salesforce's standard fields (e.g. opportunity: name, account, amount, close_date, stage, probability, type, lead_source, next_step, forecast_category, description; stage picklist Prospecting · Qualification · Needs Analysis · Value Proposition · Id. Decision Makers · Perception Analysis · Proposal/Price Quote · Negotiation/Review · Closed Won · Closed Lost). Task/event/note: <code>who</code> (contact|lead), <code>what</code> (any). Case: case_number autonumber <code>{00000000}</code>. REA findings later adjust these lists.</p>
+<pre>
+test('seeds standard objects', () =&gt; { const {db} = freshDb(); assert.ok(getObject(db,'opportunity').fields.some(f =&gt; f.name==='stage')); });
+test('custom object gets __c name, name field, layout', ...);
+test('custom field rejects duplicate name and bad type', ...);
+test('cannot delete a standard field', ...);
+test('picklist values editable', ...);
+</pre>
+<ul><li>[ ] red → green → commit <code>feat(metadata): standard objects and setup service</code>.</li></ul></div>
+
+<div class="task"><h3>Task 4: Sharing</h3>
+<p><b>Files:</b> server/sharing.js, test/sharing.test.js</p>
+<p><b>Produces:</b> <code>subordinateUserIds(db, user) → string[]</code> (users in roles below the user's role, plus self); <code>visibilityClause(db, user, object) → {sql, params}</code> ('' for admin or non-private defaults); <code>canEdit(db, user, record) → bool</code>; <code>getSharing/setSharing(db, object, 'public_rw'|'public_ro'|'private')</code>.</p>
+<pre>
+test('private: rep sees own, manager sees rep, peer does not', ...);
+test('public_ro: everyone reads, only owner chain edits', ...);
+test('admin sees and edits all', ...);
+</pre>
+<ul><li>[ ] red → green → commit <code>feat(sharing): role hierarchy and org-wide defaults</code>.</li></ul></div>
+
+<div class="task"><h3>Task 5: Query compiler</h3>
+<p><b>Files:</b> server/query.js, test/query.test.js</p>
+<p><b>Produces:</b> <code>buildQuery(db, user, {object, filters=[], scope='all', search, sort, limit=50, offset=0, includeDeleted=false}) → {sql, countSql, params}</code>; <code>resolveDateLiteral(value, today) → {from, to}</code>. Unknown field → throws <code>QueryError</code>. Values compared via <code>json_extract(data, '$.' || ?)</code> with validated field names; numeric types cast to REAL.</p>
+<pre>
+test('eq/contains/gt on JSON fields', ...);
+test('THIS_QUARTER resolves to quarter bounds', () =&gt; assert.deepEqual(resolveDateLiteral('THIS_QUARTER', new Date('2026-05-10')), {from:'2026-04-01', to:'2026-06-30'}));
+test('scope mine adds owner filter', ...);
+test('unknown field throws', ...);
+test('field name injection rejected', () =&gt; assert.throws(() =&gt; buildQuery(db, admin, {object:'account', filters:[{field:"x') OR 1=1 --", op:'eq', value:1}]})));
+</pre>
+<ul><li>[ ] red → green → commit <code>feat(query): list-view filter compiler</code>.</li></ul></div>
+
+<div class="task"><h3>Task 6: Record service</h3>
+<p><b>Files:</b> server/records.js, test/records.test.js</p>
+<p><b>Produces:</b> <code>createRecord(ctx, object, values) → Record</code>, <code>updateRecord(ctx, object, id, patch) → Record</code>, <code>getRecord(ctx, object, id) → Record</code>, <code>listRecords(ctx, object, query) → {records, total}</code>, <code>deleteRecord(ctx, object, id)</code> (soft, cascades to <code>cascade</code> children), <code>restoreRecord(ctx, id)</code>, <code>recycleBin(ctx)</code>, <code>relatedLists(ctx, object, id)</code>, <code>timeline(ctx, id)</code>, <code>fieldHistory(ctx, id)</code>, <code>ValidationError {errors: {field|'_record': message}}</code>, <code>ForbiddenError</code>, <code>NotFoundError</code>.</p>
+<p>Save pipeline (in a transaction): coerce types → defaults → required check → picklist check → autonumber → formulas → validation rules → write → field history (changed fields) → roll-ups on parents → automation (Task 7 hook). Opportunity: probability and forecast_category default from stage; amount = sum of line items when any exist.</p>
+<pre>
+test('required + type coercion errors are per-field', ...);
+test('validation rule blocks save with its message', ...);
+test('formula stored on save', ...);
+test('roll-up summary recalculates parent on child create/update/delete', ...);
+test('autonumber increments', ...);
+test('history records old/new per changed field', ...);
+test('soft delete hides, recycle bin lists, restore brings back', ...);
+test('cascade soft-deletes line items with opportunity', ...);
+test('rep cannot edit a private record of a peer', ...);
+test('opportunity stage sets probability', ...);
+</pre>
+<ul><li>[ ] red → green → commit <code>feat(records): save pipeline, history, recycle bin</code>.</li></ul></div>
+
+<div class="task"><h3>Task 7: Automation</h3>
+<p><b>Files:</b> server/automation.js, test/automation.test.js</p>
+<p><b>Produces:</b> <code>runAutomations(ctx, object, before|null, after)</code>; rule <code>{object, trigger:'create'|'update'|'create_or_update', criteria, actions:[{type:'set_field', field, value /*expr*/}|{type:'create_task', subject, dueInDays, assignTo:'owner'|userId}], active}</code>. Actions run as system updates that do not re-trigger automation (depth 1).</p>
+<pre>
+test('create_task on high-priority case', ...);
+test('set_field escalation via expression', ...);
+test('inactive rule ignored; no infinite loop when action matches its own criteria', ...);
+</pre>
+<ul><li>[ ] red → green → commit <code>feat(automation): record-triggered rules</code>.</li></ul></div>
+
+<div class="task"><h3>Task 8: Lead conversion + quotes</h3>
+<p><b>Files:</b> server/convert.js, server/quotes.js, test/convert.test.js, test/quotes.test.js</p>
+<p><b>Produces:</b> <code>convertLead(ctx, leadId, {accountId?, accountName?, createOpportunity=true, opportunityName?, ownerId?, convertedStatus='Closed - Converted'}) → {accountId, contactId, opportunityId|null}</code>; <code>createQuote(ctx, opportunityId, {name?}) → Quote</code>.</p>
+<pre>
+test('creates account+contact+opportunity, marks lead converted', ...);
+test('attaches to existing account', ...);
+test('moves lead activities to contact', ...);
+test('converted lead cannot convert again', ...);
+test('quote copies line items and totals', ...);
+</pre>
+<ul><li>[ ] red → green → commit <code>feat(flows): lead conversion and quotes</code>.</li></ul></div>
+
+<div class="task"><h3>Task 9: Reports, dashboards, forecast, CSV, search</h3>
+<p><b>Files:</b> server/reports.js, server/csv.js, test/reports.test.js, test/csv.test.js</p>
+<p><b>Produces:</b> <code>runReport(ctx, {object, filters, scope, columns, groupBy:[f1,f2?], aggregates:[{fn:'count'|'sum'|'avg'|'min'|'max', field?}], chart}) → {columns, rows, groups:[{key, label, values, subgroups?}], totals}</code>; <code>forecast(ctx, {year}) → [{quarter, ownerId, ownerName, closed, commit, bestCase, pipeline}]</code>; <code>parseCsv(text) → string[][]</code>, <code>toCsv(rows) → string</code>; <code>importCsv(ctx, object, text) → {created, errors:[{row, errors}]}</code>; <code>globalSearch(ctx, q) → [{object, records}]</code>.</p>
+<pre>
+test('group by stage with sum(amount)', ...);
+test('two-level grouping totals add up', ...);
+test('forecast buckets by forecast_category', ...);
+test('csv round-trip with quotes, commas, newlines', () =&gt; assert.deepEqual(parseCsv(toCsv([['a,b','c"d','e\nf']])), [['a,b','c"d','e\nf']]));
+test('import maps headers by label or name and reports bad rows', ...);
+test('search finds by name and email, respects sharing', ...);
+</pre>
+<ul><li>[ ] red → green → commit <code>feat(insight): reports, forecast, csv, search</code>.</li></ul></div>
+
+<div class="task"><h3>Task 10: Auth, API, seed, server</h3>
+<p><b>Files:</b> server/auth.js, server/api.js, server/seed.js, server/index.js, scripts/reset-db.js, test/api.test.js</p>
+<p><b>Produces:</b> REST under <code>/api</code>: auth (login/logout/me), meta (objects, fields, layouts, list views, validation rules, automations, sharing), records (list/get/create/update/delete/restore, related, history, timeline), recycle-bin, leads/:id/convert, opportunities/:id/quote, search, import/export, reports (CRUD + run + preview), dashboards (CRUD + run), forecast, home, calendar, users, roles. Errors: <code>{error, fields?}</code> with 400/401/403/404. Session cookie <code>crm_session</code> httpOnly SameSite=Lax; token stored as SHA-256. Seed: admin, sales manager, 2 reps, support agent; ~40 accounts, 80 contacts, 60 leads, 70 opportunities with line items, cases, tasks/events, 3 reports, 1 dashboard. Demo passwords live in <code>server/seed.js</code> (local demo only) and README.</p>
+<pre>
+test('login sets cookie; /api/me works; bad password 401', ...);
+test('unauthenticated /api/records → 401', ...);
+test('create then fetch record over HTTP; validation 400 has fields', ...);
+</pre>
+<ul><li>[ ] red → green → commit <code>feat(api): auth, routes, seed</code>.</li></ul></div>
+
+<div class="task"><h3>Task 11: Web shell</h3>
+<p><b>Files:</b> web/index.html, web/vite.config.js, tailwind.config.js, postcss.config.js, eslint.config.js, web/src/{main.jsx, App.jsx, api.js, copy.js, brand.js}, web/src/shell/{Shell.jsx, GlobalSearch.jsx, AppLauncher.jsx}, web/src/pages/Login.jsx</p>
+<p>Kasumi: <code>ThemeProvider</code>, <code>NotificationProvider</code>, <code>AuthShell</code>+<code>CredentialsForm</code> (login), <code>TopNav</code> (global header), <code>AppSwitcher</code> (app launcher: Sales, Service, plus every object), <code>UserMenu</code>, <code>CommandPalette</code> (global search, ⌘K), <code>Tabs variant="underline"</code> (object tabs per app). Vite proxies <code>/api</code> → 4400. <code>api.js</code>: <code>api(path, {method, body}) → json</code>, throws <code>ApiError{status, fields}</code>.</p>
+<ul><li>[ ] Build, lint clean, commit <code>feat(web): shell, login, navigation</code>.</li></ul></div>
+
+<div class="task"><h3>Task 12: List view + kanban</h3>
+<p><b>Files:</b> web/src/pages/ObjectHome.jsx, web/src/records/{ListTable.jsx, Kanban.jsx, ViewPicker.jsx, FilterPanel.jsx, RecordForm.jsx, FieldInput.jsx, FieldValue.jsx}</p>
+<p>View picker (saved views, new/rename/clone/share), search this list, filter panel (field/op/value rows), column picker, sortable <code>Table</code>, inline edit (double-click cell), multi-select → change owner / delete, <code>Pagination</code>, New → <code>Modal</code> with <code>RecordForm</code> rendered from the layout, Import/Export buttons. <code>SegmentedControl</code> Table ↔ Kanban; kanban groups by a chosen picklist (Opportunity defaults to stage with amount totals per column), native drag-and-drop calls PATCH and rolls back with an error toast on failure.</p>
+<ul><li>[ ] commit <code>feat(web): list views and kanban</code>.</li></ul></div>
+
+<div class="task"><h3>Task 13: Record page</h3>
+<p><b>Files:</b> web/src/pages/RecordPage.jsx, web/src/records/{Highlights.jsx, PathBar.jsx, DetailsTab.jsx, RelatedTab.jsx, ActivityPanel.jsx, HistoryList.jsx, ConvertLeadModal.jsx}</p>
+<p>Highlights panel (object icon, name, highlight fields, actions: Edit, Delete, Change Owner, Convert for leads, Create Quote for opportunities, Clone). Path bar from <code>Progress steps</code> with "Mark Stage as Complete" / "Mark as Current". Details via <code>DescriptionList</code> by layout sections, inline edit. Related lists (top 5 + View All). Activity panel: New Task / Log a Call / New Event / Log Email (logged only) composers + upcoming &amp; past timeline. Field history list. Lead conversion modal with existing-account match.</p>
+<ul><li>[ ] commit <code>feat(web): record page, path, activity, conversion</code>.</li></ul></div>
+
+<div class="task"><h3>Task 14: Home, reports, dashboards, forecast, calendar, search, recycle bin</h3>
+<p><b>Files:</b> web/src/pages/{Home.jsx, Reports.jsx, ReportBuilder.jsx, Dashboards.jsx, DashboardView.jsx, Forecasts.jsx, Calendar.jsx, SearchResults.jsx, RecycleBin.jsx}, web/src/insight/ReportChart.jsx</p>
+<p>Charts via recharts + <code>useChartTheme</code>. Report builder: object, filters (shared FilterPanel), columns, group-by (≤2), aggregates, chart type; Run shows grouped table + chart; Save. Dashboards: grid of components (metric/bar/pie/table) each bound to a saved report. Calendar: month grid of Events, click → record. Home: my open tasks due today/overdue, quarter performance (closed vs goal), recent records.</p>
+<ul><li>[ ] commit <code>feat(web): home, reports, dashboards, forecast, calendar</code>.</li></ul></div>
+
+<div class="task"><h3>Task 15: Setup</h3>
+<p><b>Files:</b> web/src/setup/{SetupHome.jsx, ObjectManager.jsx, ObjectDetail.jsx, FieldEditor.jsx, LayoutEditor.jsx, ValidationRules.jsx, Automation.jsx, Users.jsx, Roles.jsx, Sharing.jsx}</p>
+<p>Admin-only (hidden for standard users). Object Manager list → object detail tabs: Fields &amp; Relationships (new field wizard incl. picklist values, lookup target, formula with "Check Syntax" via <code>POST /api/meta/expr/check</code>, roll-up), Page Layout (move fields between sections with up/down, related lists), Validation Rules, List Views. Users (create, deactivate, reset password, role, profile), Roles (tree), Sharing (org-wide defaults per object), Automation (rule list + editor).</p>
+<ul><li>[ ] commit <code>feat(web): setup</code>.</li></ul></div>
+
+<div class="task"><h3>Task 16: REA research pass</h3>
+<p>Runs whenever the user's Developer Edition org is ready. Debug Chrome on loopback port with a throwaway profile in the scratchpad; user signs in; <code>npx -y rea-agents@6.7.0 inspect-web-page</code> on list view, record page, lead convert, report builder, Setup → Object Manager. Write <code>docs/research/salesforce-observation.md</code> (fields per object, page regions, flow steps — behaviour only). Adjust <code>standard-objects.js</code> and layouts; tests stay green; commit.</p></div>
+
+<div class="task"><h3>Task 17: E2E + README</h3>
+<p><b>Files:</b> playwright.config.js, e2e/core.spec.js, README.md</p>
+<p>One spec file, Chromium only, workers 1: sign in → create lead → convert → drag opportunity to Closed Won → see it in a report; admin adds a custom field and sees it on the form. README: what it is, run, demo logins, tests, what is not done.</p>
+<ul><li>[ ] commit <code>test(e2e): core journeys; docs: README</code>.</li></ul></div>
+
+<h2>Spec coverage</h2>
+<table><tr><th>Spec area</th><th>Tasks</th></tr>
+<tr><td>Standard objects</td><td>3, 6</td></tr><tr><td>Navigation, apps, home</td><td>11, 14</td></tr>
+<tr><td>List views, kanban</td><td>5, 12</td></tr><tr><td>Record page, path, activity</td><td>6, 13</td></tr>
+<tr><td>Conversion, closed won/lost, escalation, quotes</td><td>6, 7, 8, 13</td></tr>
+<tr><td>Setup (objects, fields, layouts, validation, formulas, roll-ups, autonumber, users, roles, sharing, automation)</td><td>2–7, 15</td></tr>
+<tr><td>Reports, dashboards, forecast</td><td>9, 14</td></tr><tr><td>Search, CSV, history, recycle bin, calendar</td><td>6, 9, 12–14</td></tr>
+<tr><td>REA research</td><td>16</td></tr><tr><td>Testing</td><td>every server task, 17</td></tr></table>
+<p class="note">UI tasks (11–15) list components and behaviour rather than full code: they are composition of Kasumi components over the API, verified in the browser and by Task 17.</p>
+</body></html>
