@@ -1,0 +1,67 @@
+CREATE TABLE IF NOT EXISTS roles (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, parent_id TEXT REFERENCES roles(id)
+);
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL, role_id TEXT REFERENCES roles(id),
+  profile TEXT NOT NULL DEFAULT 'standard' CHECK (profile IN ('admin', 'standard')),
+  active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS objects (
+  name TEXT PRIMARY KEY, label TEXT NOT NULL, plural TEXT NOT NULL, prefix TEXT NOT NULL UNIQUE,
+  custom INTEGER NOT NULL DEFAULT 0, name_field TEXT NOT NULL DEFAULT 'name',
+  sharing TEXT NOT NULL DEFAULT 'public_rw' CHECK (sharing IN ('public_rw', 'public_ro', 'private')),
+  path_field TEXT, icon TEXT, description TEXT, sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS fields (
+  object TEXT NOT NULL REFERENCES objects(name), name TEXT NOT NULL, label TEXT NOT NULL, type TEXT NOT NULL,
+  required INTEGER NOT NULL DEFAULT 0, is_unique INTEGER NOT NULL DEFAULT 0, picklist TEXT,
+  reference_to TEXT, cascade INTEGER NOT NULL DEFAULT 0, formula TEXT, rollup TEXT, autonumber TEXT,
+  default_value TEXT, searchable INTEGER NOT NULL DEFAULT 0, custom INTEGER NOT NULL DEFAULT 0,
+  readonly INTEGER NOT NULL DEFAULT 0, help TEXT, sort INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (object, name)
+);
+CREATE TABLE IF NOT EXISTS layouts (
+  object TEXT PRIMARY KEY REFERENCES objects(name), sections TEXT NOT NULL, related TEXT NOT NULL,
+  highlights TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS list_views (
+  id TEXT PRIMARY KEY, object TEXT NOT NULL, name TEXT NOT NULL, owner_id TEXT,
+  shared INTEGER NOT NULL DEFAULT 1, scope TEXT NOT NULL DEFAULT 'all', filters TEXT NOT NULL DEFAULT '[]',
+  columns TEXT NOT NULL DEFAULT '[]', sort TEXT, kanban_field TEXT
+);
+CREATE TABLE IF NOT EXISTS records (
+  id TEXT PRIMARY KEY, object TEXT NOT NULL, name TEXT, owner_id TEXT, data TEXT NOT NULL,
+  created_at TEXT NOT NULL, created_by TEXT, updated_at TEXT NOT NULL, updated_by TEXT, deleted_at TEXT,
+  deleted_by TEXT
+);
+CREATE INDEX IF NOT EXISTS records_object ON records (object, deleted_at);
+CREATE INDEX IF NOT EXISTS records_owner ON records (owner_id);
+CREATE TABLE IF NOT EXISTS field_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT NOT NULL, object TEXT NOT NULL, field TEXT NOT NULL,
+  old_value TEXT, new_value TEXT, user_id TEXT, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS field_history_record ON field_history (record_id);
+CREATE TABLE IF NOT EXISTS validation_rules (
+  id TEXT PRIMARY KEY, object TEXT NOT NULL, name TEXT NOT NULL, condition TEXT NOT NULL,
+  message TEXT NOT NULL, field TEXT, active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS automations (
+  id TEXT PRIMARY KEY, object TEXT NOT NULL, name TEXT NOT NULL,
+  trigger TEXT NOT NULL CHECK (trigger IN ('create', 'update', 'create_or_update')),
+  criteria TEXT NOT NULL, actions TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT, owner_id TEXT, def TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dashboards (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT, owner_id TEXT, components TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recent_items (
+  user_id TEXT NOT NULL, record_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (user_id, record_id)
+);
