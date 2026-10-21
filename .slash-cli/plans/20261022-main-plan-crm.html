@@ -239,5 +239,24 @@ test('create then fetch record over HTTP; validation 400 has fields', ...);
 <tr><td>Setup (objects, fields, layouts, validation, formulas, roll-ups, autonumber, users, roles, sharing, automation)</td><td>2–7, 15</td></tr>
 <tr><td>Reports, dashboards, forecast</td><td>9, 14</td></tr><tr><td>Search, CSV, history, recycle bin, calendar</td><td>6, 9, 12–14</td></tr>
 <tr><td>REA research</td><td>16</td></tr><tr><td>Testing</td><td>every server task, 17</td></tr></table>
+<h2>Engineering review changes (folded into the tasks above)</h2>
+<table><tr><th>#</th><th>Finding</th><th>Change</th></tr>
+<tr><td>A1</td><td>Formulas stored only at save go stale when they use TODAY()/NOW().</td><td>Formulas are evaluated on every read (getRecord/listRecords) <i>and</i> stored at save so filters and sorts work. Known limit: filtering on a TODAY-based formula uses the value from the last save.</td></tr>
+<tr><td>A2</td><td>convertLead/createQuote call createRecord, which opens its own transaction. A plain nested BEGIN fails.</td><td><code>tx(db, fn)</code> in db.js uses SAVEPOINTs, so nested calls work and a failure part-way through rolls back the whole conversion. Test: conversion where contact creation fails leaves no account behind.</td></tr>
+<tr><td>A3</td><td>Sharing could leak through side doors (related lists, search, reports, home, calendar, recycle bin).</td><td>Every multi-record read goes through <code>buildQuery</code> (which applies <code>visibilityClause</code>). Tests: a private record is absent from search, a related list and a report for a peer.</td></tr>
+<tr><td>A4</td><td>Showing lookup names on list rows one at a time is an N+1 query.</td><td><code>resolveNames(db, ids) → Map</code>: one <code>IN (…)</code> query per page. Responses carry <code>{field: id, field__name: name}</code>.</td></tr>
+<tr><td>A5</td><td>A cookie session plus form-encoded POSTs allows cross-site requests.</td><td>Mutating <code>/api</code> requests must be <code>application/json</code> (otherwise 415); cookie is SameSite=Lax and httpOnly. Test included.</td></tr>
+<tr><td>A6</td><td>A custom object or field name could clash with a system column (id, name, owner_id…) or an existing name.</td><td>Reserved-name list plus a uniqueness check in createObject/createField. Test included.</td></tr>
+<tr><td>Q1</td><td>The field-type switch (coerce, input, display) would otherwise be duplicated between server and web.</td><td><code>shared/field-types.js</code>: one list of types with coerce/validate, imported by both sides.</td></tr>
+<tr><td>P1</td><td><code>json_extract</code> scans every row of the object.</td><td>Fine for tens of thousands of rows locally (spec assumption). Index (object, deleted_at); count query only when a page is requested. <code>// ponytail:</code> marks where generated columns would go if it ever gets slow.</td></tr>
+</table>
+
 <p class="note">UI tasks (11–15) list components and behaviour rather than full code: they are composition of Kasumi components over the API, verified in the browser and by Task 17.</p>
+
+<h2>GSTACK REVIEW REPORT</h2>
+<table><tr><th>Run</th><th>Status</th><th>Findings</th></tr>
+<tr><td>plan-eng-review (focused, inline)</td><td>DONE</td><td>8 (A1–A6, Q1, P1), all folded into the plan</td></tr></table>
+<p>Scope: kept as the user decided (everything at once); the complexity gate was not re-asked. Tests: every server module has a test file; new tests added for A2, A3, A5, A6. Performance: fine for the stated scale.</p>
+<p>VERDICT: CLEARED to build.</p>
+<p>NO UNRESOLVED DECISIONS</p>
 </body></html>
