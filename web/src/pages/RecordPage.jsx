@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Alert, BackLink, Button, Card, CardContent, ErrorState, IconButton, LoadingPage, Menu, Tabs, useNotifications,
 } from "@kasumi/ui";
-import { MoreVertical } from "lucide-react";
+import { Check, MoreVertical, Plus } from "lucide-react";
 import { api } from "@/api.js";
 import { COPY } from "@/copy.js";
 import { dangerConfirm } from "@/confirm.js";
@@ -18,6 +18,7 @@ import ActivityPanel from "@/records/ActivityPanel.jsx";
 import RecordModal from "@/records/RecordModal.jsx";
 import OwnerModal from "@/records/OwnerModal.jsx";
 import ConvertLeadModal from "@/records/ConvertLeadModal.jsx";
+import FeedPanel from "@/feed/FeedPanel.jsx";
 
 const SYSTEM_SECTION = ["owner", "created_by", "created_at", "updated_by", "updated_at"];
 const ACTIVITY_OBJECTS = new Set(["task", "event", "note"]);
@@ -50,6 +51,14 @@ export default function RecordPage() {
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState("details");
+  const [following, setFollowing] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api(`/records/${object}/${id}/feed`).then((f) => live && setFollowing(f.following), () => {});
+    return () => { live = false; };
+  }, [object, id, version]);
+  const toggleFollow = () => api(`/records/${object}/${id}/follow`, { method: "POST" })
+    .then((r) => setFollowing(r.following), (err) => notify(err.message, "error"));
 
   useEffect(() => { setTab("details"); }, [id]);
 
@@ -110,6 +119,7 @@ export default function RecordPage() {
         <Section title={COPY.RECORD.SYSTEM} fields={SYSTEM_SECTION.map((n) => byName.get(n))} meta={meta} record={record} readOnly />
       </div>
     ) },
+    { id: "chatter", label: COPY.FEED.TAB, content: <FeedPanel object={object} recordId={id} version={version} onPosted={bump} /> },
     { id: "related", label: COPY.RECORD.RELATED, content: <div className="pt-4"><RelatedTab object={object} record={record} version={version} onChanged={reload} /></div> },
     { id: "history", label: COPY.RECORD.HISTORY, content: <div className="pt-4"><HistoryList object={object} id={id} version={version} /></div> },
   ];
@@ -128,6 +138,10 @@ export default function RecordPage() {
             <div className="flex flex-wrap gap-2">
               {object === "lead" && !converted && <Button onClick={() => setModal("convert")}>{COPY.RECORD.CONVERT}</Button>}
               {object === "opportunity" && <Button variant="secondary" onClick={createQuote} loading={busy}>{COPY.RECORD.CREATE_QUOTE}</Button>}
+              <Button variant="secondary" onClick={toggleFollow} aria-pressed={following}>
+                {following ? <Check aria-hidden="true" className="h-4 w-4" /> : <Plus aria-hidden="true" className="h-4 w-4" />}
+                {following ? COPY.FEED.FOLLOWING : COPY.FEED.FOLLOW}
+              </Button>
               {!converted && <Button variant="secondary" onClick={() => setModal("edit")}>{COPY.COMMON.EDIT}</Button>}
               <Menu label={COPY.COMMON.EDIT} align="end" trigger={<IconButton icon={MoreVertical} label={COPY.COMMON.EDIT} variant="secondary" />}
                 items={[

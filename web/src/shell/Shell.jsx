@@ -6,6 +6,7 @@ import { useSession } from "@/hooks.js";
 import { COPY } from "@/copy.js";
 import { BRAND } from "@/brand.js";
 import AppLauncher from "@/shell/AppLauncher.jsx";
+import NotificationBell from "@/shell/NotificationBell.jsx";
 import { tabsFor, isActive } from "@/shell/tabs.js";
 
 export default function Shell() {
@@ -62,6 +63,7 @@ export default function Shell() {
         </form>
         <div className="ml-auto flex items-center gap-1 md:ml-0">
           <IconButton icon={Search} label={COPY.SHELL.COMMANDS} variant="ghost" size="sm" className="md:hidden" onClick={() => setPalette(true)} />
+          <NotificationBell />
           <Tooltip content={COPY.SHELL.RECYCLE_BIN}>
             <IconButton icon={Trash2} label={COPY.SHELL.RECYCLE_BIN} variant="ghost" size="sm" onClick={() => navigate("/recycle-bin")} />
           </Tooltip>

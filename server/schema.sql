@@ -76,3 +76,21 @@ CREATE TABLE IF NOT EXISTS files (
   size INTEGER NOT NULL, owner_id TEXT, created_at TEXT NOT NULL, deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS files_record ON files (record_id, deleted_at);
+CREATE TABLE IF NOT EXISTS feed_items (
+  id TEXT PRIMARY KEY, record_id TEXT NOT NULL, object TEXT NOT NULL, type TEXT NOT NULL, body TEXT, changes TEXT,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS feed_items_record ON feed_items (record_id, created_at);
+CREATE TABLE IF NOT EXISTS feed_comments (
+  id TEXT PRIMARY KEY, item_id TEXT NOT NULL, body TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS feed_comments_item ON feed_comments (item_id);
+CREATE TABLE IF NOT EXISTS feed_likes (item_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (item_id, user_id));
+CREATE TABLE IF NOT EXISTS feed_mentions (item_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (item_id, user_id));
+CREATE TABLE IF NOT EXISTS follows (user_id TEXT NOT NULL, record_id TEXT NOT NULL, PRIMARY KEY (user_id, record_id));
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, type TEXT NOT NULL, title TEXT NOT NULL, body TEXT, link TEXT,
+  created_at TEXT NOT NULL, read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, created_at);

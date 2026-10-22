@@ -8,6 +8,7 @@ import { buildQuery } from "./query.js";
 import { coerce, formatAutonumber, COMPUTED_TYPES } from "../shared/field-types.js";
 import { OPPORTUNITY_STAGES } from "./standard-objects.js";
 import { runAutomations } from "./automation.js";
+import { afterRecordSave } from "./feed.js";
 
 export class ValidationError extends Error {
   constructor(errors) {
@@ -301,6 +302,7 @@ function refreshParents(ctx, child, before, after) {
 
 function afterSave(ctx, meta, before, rec, opts) {
   writeHistory(ctx, meta, before, rec);
+  if (!opts.system) afterRecordSave(ctx, meta, before, rec);
   refreshParents(ctx, meta.name, before, rec);
   if (!opts.skipAutomation && listAutomations(ctx.db, meta.name).some((r) => r.active)) {
     runAutomations(ctx, meta.name, before, readDecorated(ctx, meta, rec.id));

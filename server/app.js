@@ -10,6 +10,8 @@ import * as reports from "./reports.js";
 import * as users from "./users.js";
 import * as currency from "./currency.js";
 import * as files from "./files.js";
+import * as feed from "./feed.js";
+import * as notifications from "./notifications.js";
 import { QueryError, resolveDateLiteral } from "./query.js";
 import { convertLead } from "./convert.js";
 import { massUpdate } from "./mass.js";
@@ -19,7 +21,7 @@ import { COOKIE, login, createSession, sessionUser, destroySession, readCookie }
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError, files.FileError];
+const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError, files.FileError, feed.FeedError];
 
 const wrap = (fn) => (req, res, next) => {
   try {
@@ -214,6 +216,17 @@ export function createApp(db) {
     res.sendFile(path);
   }));
   api.delete("/files/:id", wrap((req, res) => { files.deleteFile(req.ctx, req.params.id); res.status(204).end(); }));
+  api.get("/records/:object/:id/feed", wrap((req) => ({
+    items: feed.recordFeed(req.ctx, req.params.object, req.params.id), following: feed.isFollowing(req.ctx, req.params.id),
+  })));
+  api.post("/records/:object/:id/feed", wrap((req, res) => { res.status(201); return feed.post(req.ctx, req.params.object, req.params.id, req.body?.body); }));
+  api.post("/records/:object/:id/follow", wrap((req) => ({ following: feed.toggleFollow(req.ctx, req.params.object, req.params.id) })));
+  api.get("/feed", wrap((req) => feed.feed(req.ctx, req.query.scope)));
+  api.post("/feed/:id/comments", wrap((req, res) => { res.status(201); return feed.comment(req.ctx, req.params.id, req.body?.body); }));
+  api.post("/feed/:id/like", wrap((req) => feed.toggleLike(req.ctx, req.params.id)));
+  api.delete("/feed/:id", wrap((req, res) => { feed.deleteItem(req.ctx, req.params.id); res.status(204).end(); }));
+  api.get("/notifications", wrap((req) => notifications.listNotifications(req.ctx)));
+  api.post("/notifications/read", wrap((req) => { notifications.markRead(req.ctx, req.body?.ids); return { ok: true }; }));
   api.get("/recycle-bin", wrap((req) => records.recycleBin(req.ctx)));
   api.post("/recycle-bin/:id/restore", wrap((req) => records.restoreRecord(req.ctx, req.params.id)));
   api.post("/leads/:id/convert", wrap((req) => convertLead(req.ctx, req.params.id, req.body ?? {})));

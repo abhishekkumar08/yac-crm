@@ -577,7 +577,7 @@ export const STANDARD_OBJECTS = [
 export const APPS = [
   { name: "sales", label: "Sales", description: "Manage your sales process with leads, opportunities and forecasts.",
     tabs: ["@home", "opportunity", "lead", "task", "account", "contact", "campaign", "quote", "product",
-      "@calendar", "@reports", "@dashboards", "@forecasts"] },
+      "@calendar", "@chatter", "@reports", "@dashboards", "@forecasts"] },
   { name: "service", label: "Service", description: "Support customers with cases, accounts and contacts.",
-    tabs: ["@home", "case", "account", "contact", "task", "@calendar", "@reports", "@dashboards"] },
+    tabs: ["@home", "case", "account", "contact", "task", "@calendar", "@chatter", "@reports", "@dashboards"] },
 ];

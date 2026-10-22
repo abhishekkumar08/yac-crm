@@ -1,6 +1,6 @@
 import { COPY } from "@/copy.js";
 
-const PAGE_PATHS = { "@home": "/", "@calendar": "/calendar", "@reports": "/reports", "@dashboards": "/dashboards", "@forecasts": "/forecasts" };
+const PAGE_PATHS = { "@home": "/", "@calendar": "/calendar", "@chatter": "/chatter", "@reports": "/reports", "@dashboards": "/dashboards", "@forecasts": "/forecasts" };
 
 export function tabsFor(app, objects) {
   if (!app) return [];
