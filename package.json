@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "YAC CRM: accounts, contacts, leads, opportunities, cases, reports and setup. Local only.",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node scripts/dev.js",
     "server": "node --no-warnings=ExperimentalWarning --watch server/index.js",
@@ -26,7 +28,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",
-    "@playwright/test": "^1.41.2",
+    "@playwright/test": "^1.61.1",
     "@vitejs/plugin-react": "^6.0.3",
     "autoprefixer": "^10.4.21",
     "eslint": "^9.36.0",
