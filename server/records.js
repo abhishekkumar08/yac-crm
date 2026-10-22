@@ -1,6 +1,8 @@
 import { tx, newId, now } from "./db.js";
 import { compile } from "./expr.js";
-import { getObject, objectForId, listAutomations, isAdmin, SYSTEM_FIELDS } from "./metadata.js";
+import { getObject, objectForId, listAutomations, isAdmin, SYSTEM_FIELDS, CURRENCY_FIELD } from "./metadata.js";
+import { getSettings, convert } from "./currency.js";
+import { displayType } from "../shared/field-types.js";
 import { canRead, canEdit } from "./sharing.js";
 import { buildQuery } from "./query.js";
 import { coerce, formatAutonumber, COMPUTED_TYPES } from "../shared/field-types.js";
@@ -121,6 +123,19 @@ function displayName(db, meta, rec) {
   return null;
 }
 
+const CURRENCY_PARENT = { opportunity_line_item: "opportunity", quote: "opportunity", quote_line_item: "quote" };
+
+function applyCurrency(ctx, object, rec, before) {
+  if (!getSettings(ctx.db).multiCurrency) return;
+  const parentField = CURRENCY_PARENT[object];
+  const parent = parentField && rec[parentField] ? liveRow(ctx.db, rec[parentField]) : null;
+  if (parent) rec[CURRENCY_FIELD] = JSON.parse(parent.data)[CURRENCY_FIELD] ?? rec[CURRENCY_FIELD];
+  if (!before && !rec[CURRENCY_FIELD]) {
+    const user = ctx.db.prepare("SELECT default_currency FROM users WHERE id = ?").get(ctx.user.id);
+    rec[CURRENCY_FIELD] = user?.default_currency || getSettings(ctx.db).corporate;
+  }
+}
+
 function applyObjectRules(object, rec, before, input) {
   if (object === "opportunity" && (!before || before.stage !== rec.stage)) {
     const stage = OPPORTUNITY_STAGES.find((s) => s.value === rec.stage);
@@ -187,6 +202,7 @@ function prepare(ctx, meta, before, input, { system = false } = {}) {
   }
 
   applyObjectRules(meta.name, rec, before, input);
+  applyCurrency(ctx, meta.name, rec, before);
 
   for (const f of fields) {
     if (f.required && !f.readonly && blank(rec[f.name]) && !errors[f.name]) errors[f.name] = "Complete this field.";
@@ -252,13 +268,16 @@ function rollupsForChild(db, child) {
   ];
 }
 
-function aggregate(ctx, { rollup, onlyWithChildren }, parentId) {
+function aggregate(ctx, { rollup, onlyWithChildren }, parent) {
   const rows = ctx.db.prepare(`SELECT * FROM records WHERE object = ? AND deleted_at IS NULL
-    AND json_extract(data, ?) = ?`).all(rollup.child, `$.${rollup.via}`, parentId);
+    AND json_extract(data, ?) = ?`).all(rollup.child, `$.${rollup.via}`, parent.id);
   const children = rows.map(toRecord).filter((c) => !rollup.filter || safeEval(rollup.filter, c, { today: ctx.today }));
   if (onlyWithChildren && rows.length === 0) return undefined;
   if (rollup.fn === "count") return children.length;
-  const values = children.map((c) => c[rollup.field]).filter((v) => v !== null && v !== undefined);
+  const childField = getObject(ctx.db, rollup.child).fields.find((f) => f.name === rollup.field);
+  const money = childField && displayType(childField) === "currency";
+  const values = children.map((c) => (money ? convert(ctx.db, c[rollup.field], c[CURRENCY_FIELD], parent[CURRENCY_FIELD]) : c[rollup.field]))
+    .filter((v) => v !== null && v !== undefined);
   if (rollup.fn === "sum") return values.reduce((s, v) => s + Number(v), 0);
   if (!values.length) return null;
   if (rollup.fn === "avg") return values.reduce((s, v) => s + Number(v), 0) / values.length;
@@ -272,8 +291,9 @@ function refreshParents(ctx, child, before, after) {
     for (const parentId of parentIds) {
       const parentRow = liveRow(ctx.db, parentId);
       if (!parentRow || parentRow.object !== def.parent) continue;
-      const value = aggregate(ctx, def, parentId);
-      if (value === undefined || same(toRecord(parentRow)[def.field], value)) continue;
+      const parent = toRecord(parentRow);
+      const value = aggregate(ctx, def, parent);
+      if (value === undefined || same(parent[def.field], value)) continue;
       updateRecord(ctx, def.parent, parentId, { [def.field]: value }, { system: true, skipAutomation: true });
     }
   }

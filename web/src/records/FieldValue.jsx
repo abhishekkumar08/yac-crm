@@ -23,5 +23,5 @@ export default function FieldValue({ field, record }) {
     return <TextLink href={href} target="_blank" rel="noopener noreferrer">{value}</TextLink>;
   }
   if (type === "textarea") return <span className="whitespace-pre-wrap">{value}</span>;
-  return <span>{formatPlain(field, value, record.$names)}</span>;
+  return <span>{formatPlain(field, value, record.$names, record.currency_iso_code)}</span>;
 }

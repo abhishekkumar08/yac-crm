@@ -3,9 +3,10 @@ import { Alert, Badge, Button, Checkbox, ErrorState, Input, LoadingTable, Modal,
 import { Plus } from "lucide-react";
 import { api } from "@/api.js";
 import { COPY } from "@/copy.js";
-import { useApi } from "@/hooks.js";
+import { useApi, useSession } from "@/hooks.js";
 
 function UserModal({ user, roles, open, onClose, onSaved }) {
+  const { currency } = useSession();
   const [form, setForm] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -14,7 +15,7 @@ function UserModal({ user, roles, open, onClose, onSaved }) {
   }, [open, user, roles]);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const save = () => {
-    const body = { name: form.name, email: form.email, roleId: form.roleId || null, profile: form.profile, active: form.active };
+    const body = { name: form.name, email: form.email, roleId: form.roleId || null, profile: form.profile, active: form.active, defaultCurrency: form.defaultCurrency || null };
     if (!user || form.password) body.password = form.password;
     setBusy(true);
     const req = user ? api(`/users/${user.id}`, { method: "PATCH", body }) : api("/users", { method: "POST", body });
@@ -37,6 +38,12 @@ function UserModal({ user, roles, open, onClose, onSaved }) {
         <Select label={COPY.SETUP.USER_PROFILE} value={form.profile ?? "standard"} onChange={set("profile")}>
           {Object.entries(COPY.SETUP.PROFILES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
+        {currency?.multiCurrency && (
+          <Select label={COPY.SETUP.CURRENCY.DEFAULT} value={form.defaultCurrency ?? ""} onChange={set("defaultCurrency")}>
+            <option value="">{currency.corporate}</option>
+            {currency.currencies.filter((c) => c.active && c.isoCode !== currency.corporate).map((c) => <option key={c.isoCode} value={c.isoCode}>{c.isoCode}</option>)}
+          </Select>
+        )}
         <Input label={COPY.SETUP.USER_PASSWORD} type="password" autoComplete="new-password" hint={COPY.SETUP.USER_PASSWORD_HINT} value={form.password ?? ""} onChange={set("password")} required={!user} />
         <Checkbox label={COPY.SETUP.USER_ACTIVE} checked={Boolean(form.active)} onChange={set("active")} />
       </div>

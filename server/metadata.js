@@ -2,6 +2,7 @@ import { tx, newId } from "./db.js";
 import { check } from "./expr.js";
 import { FIELD_TYPES, COMPUTED_TYPES, NUMERIC_TYPES } from "../shared/field-types.js";
 import { STANDARD_OBJECTS, APPS } from "./standard-objects.js";
+import { getSettings, activeCodes } from "./currency.js";
 
 export { APPS };
 
@@ -140,14 +141,23 @@ export function getObject(db, name) {
   const row = db.prepare("SELECT * FROM objects WHERE name = ?").get(name);
   if (!row) throw new MetadataError(`Unknown object ${name}`);
   const layout = db.prepare("SELECT * FROM layouts WHERE object = ?").get(name);
+  const sections = parse(layout?.sections, []);
+  const currencyField = getSettings(db).multiCurrency ? [currencyFieldFor(db, name)] : [];
+  if (currencyField.length && sections.length && !sections.some((s) => s.fields.includes(CURRENCY_FIELD))) {
+    sections[0] = { ...sections[0], fields: [...sections[0].fields, CURRENCY_FIELD] };
+  }
   return {
     ...objectFromRow(row),
-    fields: [...getFields(db, name), ...SYSTEM_FIELDS.map((f) => ({ ...f, object: name }))],
-    layout: {
-      sections: parse(layout?.sections, []), related: parse(layout?.related, []),
-      highlights: parse(layout?.highlights, []),
-    },
+    fields: [...getFields(db, name), ...currencyField, ...SYSTEM_FIELDS.map((f) => ({ ...f, object: name }))],
+    layout: { sections, related: parse(layout?.related, []), highlights: parse(layout?.highlights, []) },
   };
+}
+
+export const CURRENCY_FIELD = "currency_iso_code";
+
+function currencyFieldFor(db, object) {
+  return { object, name: CURRENCY_FIELD, label: "Record Currency", type: "picklist", picklist: activeCodes(db),
+    required: false, unique: false, readonly: false, custom: false, searchable: false, referenceTo: null, sort: 9999 };
 }
 
 export function objectForId(db, id) {

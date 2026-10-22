@@ -65,3 +65,9 @@ CREATE TABLE IF NOT EXISTS dashboards (
 CREATE TABLE IF NOT EXISTS recent_items (
   user_id TEXT NOT NULL, record_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (user_id, record_id)
 );
+CREATE TABLE IF NOT EXISTS org_settings (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS currencies (
+  iso_code TEXT PRIMARY KEY, name TEXT NOT NULL, rate REAL NOT NULL, active INTEGER NOT NULL DEFAULT 1
+);

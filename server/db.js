@@ -11,7 +11,17 @@ export function openDb(file = ":memory:") {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+const COLUMNS = [["users", "default_currency", "TEXT"]];
+
+function migrate(db) {
+  for (const [table, column, type] of COLUMNS) {
+    const have = db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(column);
+    if (!have) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
 }
 
 export function tx(db, fn) {

@@ -10,10 +10,12 @@ import Users from "@/setup/Users.jsx";
 import Roles from "@/setup/Roles.jsx";
 import Sharing from "@/setup/Sharing.jsx";
 import Automation from "@/setup/Automation.jsx";
+import Currencies from "@/setup/Currencies.jsx";
 
 const NAV = [
   ["/setup", COPY.SETUP.HOME], ["/setup/objects", COPY.SETUP.OBJECT_MANAGER], ["/setup/users", COPY.SETUP.USERS],
   ["/setup/roles", COPY.SETUP.ROLES], ["/setup/sharing", COPY.SETUP.SHARING], ["/setup/automation", COPY.SETUP.AUTOMATION],
+  ["/setup/currencies", COPY.SETUP.CURRENCY.TITLE],
 ];
 
 export default function SetupRoutes() {
@@ -38,6 +40,7 @@ export default function SetupRoutes() {
           <Route path="roles" element={<Roles />} />
           <Route path="sharing" element={<Sharing />} />
           <Route path="automation" element={<Automation />} />
+          <Route path="currencies" element={<Currencies />} />
         </Routes>
       </div>
     </div>

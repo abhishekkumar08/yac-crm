@@ -4,6 +4,7 @@ import { LoadingPage, ErrorState, useNotifications } from "@kasumi/ui";
 import { api } from "@/api.js";
 import { COPY } from "@/copy.js";
 import { SessionContext } from "@/hooks.js";
+import { setCurrencyContext } from "@/format.js";
 import Login from "@/pages/Login.jsx";
 import Shell from "@/shell/Shell.jsx";
 import Home from "@/pages/Home.jsx";
@@ -47,13 +48,19 @@ export default function App() {
   }, []);
 
   const reloadObjects = useCallback(() => api("/meta/objects").then(setObjects, (err) => notify(err.message, "error")), [notify]);
+  const [currency, setCurrency] = useState(null);
+  const reloadCurrency = useCallback(() => api("/meta/currencies").then(
+    (c) => { setCurrencyContext(c); setCurrency(c); },
+    (err) => notify(err.message, "error"),
+  ), [notify]);
 
   useEffect(loadSession, [loadSession]);
   useEffect(() => {
     if (!user) return;
     api("/meta/apps").then(setApps, (err) => notify(err.message, "error"));
     reloadObjects();
-  }, [user, notify, reloadObjects]);
+    reloadCurrency();
+  }, [user, notify, reloadObjects, reloadCurrency]);
   useEffect(() => {
     const onSignedOut = () => {
       setUser((current) => {
@@ -66,7 +73,7 @@ export default function App() {
   }, [notify]);
 
   const session = useMemo(() => ({
-    user, apps, objects, reloadObjects,
+    user, apps, objects, reloadObjects, currency, reloadCurrency,
     app: apps.find((a) => a.name === appName) ?? apps[0] ?? null,
     setApp: (name) => {
       setAppName(name);
@@ -74,7 +81,7 @@ export default function App() {
     },
     signOut: () => api("/auth/logout", { method: "POST" }).then(() => setUser(null), (err) => notify(err.message, "error")),
     isAdmin: user?.profile === "admin",
-  }), [user, apps, objects, appName, reloadObjects, notify]);
+  }), [user, apps, objects, appName, reloadObjects, currency, reloadCurrency, notify]);
 
   if (bootError) return <ErrorState message={bootError.message} onRetry={loadSession} retryLabel={COPY.COMMON.RETRY} />;
   if (user === undefined) return <LoadingPage />;

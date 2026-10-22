@@ -4,7 +4,7 @@ import { Badge, Card, IconButton, Menu, TextLink, useNotifications } from "@kasu
 import { MoveRight } from "lucide-react";
 import { api } from "@/api.js";
 import { COPY } from "@/copy.js";
-import { formatMoneyShort } from "@/format.js";
+import { formatMoneyShort, toCorporate } from "@/format.js";
 import FieldValue from "@/records/FieldValue.jsx";
 
 const BLANK = "__blank__";
@@ -36,7 +36,7 @@ export default function Kanban({ meta, records, groupField, onMoved }) {
     <div className="flex gap-3 overflow-x-auto pb-3">
       {columns.filter((c) => c !== BLANK || grouped.get(BLANK).length).map((col) => {
         const items = grouped.get(col);
-        const total = sumField ? items.reduce((s, r) => s + Number(r.amount ?? 0), 0) : null;
+        const total = sumField ? items.reduce((s, r) => s + toCorporate(r.amount, r.currency_iso_code), 0) : null;
         return (
           <section key={col} aria-label={col === BLANK ? COPY.COMMON.BLANK : col}
             className={`flex w-72 shrink-0 flex-col rounded-card border border-line bg-surface-subtle ${over === col ? "ring-2 ring-accent" : ""}`}

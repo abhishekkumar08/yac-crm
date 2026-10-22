@@ -7,6 +7,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
 const MIN_PASSWORD = 8;
 
 const userFromRow = (r) => ({ id: r.id, name: r.name, email: r.email, roleId: r.role_id, roleName: r.role_name ?? null,
+  defaultCurrency: r.default_currency ?? null,
   profile: r.profile, active: Boolean(r.active), createdAt: r.created_at });
 
 export function listUsers(db, { includeInactive = false } = {}) {
@@ -51,8 +52,9 @@ export function updateUser(db, actor, id, patch) {
     throw new UserError("You can't deactivate yourself or remove your own admin access.");
   }
   const next = { ...user, ...patch };
-  db.prepare("UPDATE users SET name = ?, email = ?, role_id = ?, profile = ?, active = ? WHERE id = ?")
-    .run(String(next.name).trim(), String(next.email).trim(), next.roleId ?? null, next.profile, next.active ? 1 : 0, id);
+  db.prepare("UPDATE users SET name = ?, email = ?, role_id = ?, profile = ?, active = ?, default_currency = ? WHERE id = ?")
+    .run(String(next.name).trim(), String(next.email).trim(), next.roleId ?? null, next.profile, next.active ? 1 : 0,
+      next.defaultCurrency || null, id);
   if (patch.password !== undefined) {
     checkPassword(patch.password);
     db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(patch.password), id);

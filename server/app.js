@@ -8,6 +8,7 @@ import * as meta from "./metadata.js";
 import * as records from "./records.js";
 import * as reports from "./reports.js";
 import * as users from "./users.js";
+import * as currency from "./currency.js";
 import { QueryError, resolveDateLiteral } from "./query.js";
 import { convertLead } from "./convert.js";
 import { massUpdate } from "./mass.js";
@@ -17,7 +18,7 @@ import { COOKIE, login, createSession, sessionUser, destroySession, readCookie }
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError];
+const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError];
 
 const wrap = (fn) => (req, res, next) => {
   try {
@@ -81,14 +82,14 @@ function home(ctx) {
     scope: "mine", limit: 5, sort: { field: "updated_at", dir: "desc" },
     filters: [{ field: "is_closed", op: "eq", value: false }],
   }).records;
-  const sum = (list) => list.reduce((s, o) => s + Number(o.amount ?? 0), 0);
+  const sum = (list) => list.reduce((s, o) => s + Number(currency.toCorporate(ctx.db, o.amount ?? 0, o.currency_iso_code) ?? 0), 0);
   return {
     tasks, events, recent, keyDeals,
     quarter: {
       ...quarter,
       closedWon: sum(opps.filter((o) => o.is_won)),
       open: sum(opps.filter((o) => !o.is_closed)),
-      closedWonDeals: opps.filter((o) => o.is_won).map((o) => ({ close_date: o.close_date, amount: o.amount ?? 0 })),
+      closedWonDeals: opps.filter((o) => o.is_won).map((o) => ({ close_date: o.close_date, amount: currency.toCorporate(ctx.db, o.amount ?? 0, o.currency_iso_code) ?? 0 })),
     },
   };
 }
@@ -142,6 +143,8 @@ export function createApp(db) {
   api.get("/me", wrap((req) => users.getUser(db, req.ctx.user.id)));
 
   api.get("/meta/apps", wrap(() => meta.APPS));
+  api.get("/meta/currencies", wrap(() => ({ ...currency.getSettings(db), currencies: currency.listCurrencies(db) })));
+  api.put("/meta/currencies", admin, wrap((req) => currency.saveCurrencies(db, req.body ?? {})));
   api.get("/meta/objects", wrap(() => meta.listObjects(db)));
   api.get("/meta/objects/:name", wrap((req) => ({
     ...meta.getObject(db, req.params.name), views: meta.listViews(db, req.params.name, req.ctx.user),

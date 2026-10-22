@@ -1,5 +1,6 @@
 import { newId, now } from "./db.js";
-import { getObject, listObjects, canManage } from "./metadata.js";
+import { getObject, listObjects, canManage, CURRENCY_FIELD } from "./metadata.js";
+import { getSettings, toCorporate } from "./currency.js";
 import { listRecords } from "./records.js";
 import { displayType, NUMERIC_TYPES, aggKey } from "../shared/field-types.js";
 
@@ -87,10 +88,15 @@ export function runReport(ctx, def) {
   const { records, total } = listRecords(ctx, def.object, {
     filters: def.filters ?? [], scope: def.scope ?? "all", sort: def.sort, limit: MAX_ROWS,
   });
+  const money = getSettings(ctx.db).multiCurrency
+    ? [...byName.values()].filter((f) => displayType(f) === "currency").map((f) => f.name) : [];
+  const calc = money.length
+    ? records.map((r) => ({ ...r, ...Object.fromEntries(money.map((m) => [m, toCorporate(ctx.db, r[m], r[CURRENCY_FIELD])])) }))
+    : records;
   return {
     columns: def.columns ?? [], rows: records, truncated: total > records.length, total,
-    groups: group(records, (def.groupBy ?? []).map((n) => byName.get(n)), aggregates) ?? [],
-    totals: summarize(records, aggregates),
+    groups: group(calc, (def.groupBy ?? []).map((n) => byName.get(n)), aggregates) ?? [],
+    totals: summarize(calc, aggregates),
   };
 }
 
@@ -105,7 +111,7 @@ export function forecast(ctx, { year }) {
     const key = `${quarter}:${o.ownerId}`;
     if (!rows.has(key)) rows.set(key, { quarter, ownerId: o.ownerId, ownerName: o.$names.owner, closed: 0, commit: 0, bestCase: 0, pipeline: 0 });
     const row = rows.get(key);
-    const amount = Number(o.amount ?? 0);
+    const amount = Number(toCorporate(ctx.db, o.amount ?? 0, o[CURRENCY_FIELD]) ?? 0);
     if (o.is_won) row.closed += amount;
     else if (!o.is_closed) {
       row.pipeline += amount;
