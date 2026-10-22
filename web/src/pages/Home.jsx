@@ -64,18 +64,19 @@ export default function Home() {
             </CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle as="h2">{COPY.HOME.TASKS}</CardTitle></CardHeader>
+            <CardHeader><CardTitle as="h2">{COPY.HOME.ASSISTANT}</CardTitle></CardHeader>
             <CardContent>
-              {data.tasks.length === 0 ? <p className="text-body text-fg-muted">{COPY.HOME.TASKS_EMPTY}</p> : (
-                <List>
-                  {data.tasks.map((t) => (
-                    <ListRow key={t.id}
-                      leading={<Checkbox aria-label={COPY.HOME.MARK_DONE} checked={false} onChange={() => complete(t)} />}
-                      title={<TextLink as={Link} to={`/r/task/${t.id}`}>{t.subject}</TextLink>}
-                      description={t.$names?.what ?? t.$names?.who ?? undefined}
-                      meta={<span className={t.due_date < today ? "text-error-fg" : undefined}>{t.due_date < today ? `${COPY.HOME.OVERDUE} · ` : ""}{formatDate(t.due_date)}</span>} />
+              {data.assistant.length === 0 ? <p className="text-body text-fg-muted">{COPY.HOME.ASSISTANT_EMPTY}</p> : (
+                <ul className="flex flex-col gap-3">
+                  {data.assistant.map((a) => (
+                    <li key={a.kind}>
+                      <p className="text-label text-fg">{COPY.HOME.ASSIST[a.kind](a.count)}</p>
+                      <ul className="mt-1 text-caption">
+                        {a.records.map((r) => <li key={r.id}><TextLink as={Link} to={`/r/${r.object}/${r.id}`}>{r.name}</TextLink></li>)}
+                      </ul>
+                    </li>
                   ))}
-                </List>
+                </ul>
               )}
             </CardContent>
           </Card>
@@ -93,6 +94,22 @@ export default function Home() {
             </Card>
           )}
           <Card>
+            <CardHeader><CardTitle as="h2">{COPY.HOME.TASKS}</CardTitle></CardHeader>
+            <CardContent>
+              {data.tasks.length === 0 ? <p className="text-body text-fg-muted">{COPY.HOME.TASKS_EMPTY}</p> : (
+                <List>
+                  {data.tasks.map((t) => (
+                    <ListRow key={t.id}
+                      leading={<Checkbox aria-label={COPY.HOME.MARK_DONE} checked={false} onChange={() => complete(t)} />}
+                      title={<TextLink as={Link} to={`/r/task/${t.id}`}>{t.subject}</TextLink>}
+                      description={t.$names?.what ?? t.$names?.who ?? undefined}
+                      meta={<span className={t.due_date < today ? "text-error-fg" : undefined}>{t.due_date < today ? `${COPY.HOME.OVERDUE} · ` : ""}{formatDate(t.due_date)}</span>} />
+                  ))}
+                </List>
+              )}
+            </CardContent>
+          </Card>
+          <Card>
             <CardHeader><CardTitle as="h2">{COPY.HOME.EVENTS}</CardTitle></CardHeader>
             <CardContent>
               {data.events.length === 0 ? <p className="text-body text-fg-muted">{COPY.HOME.EVENTS_EMPTY}</p> : (
@@ -106,7 +123,7 @@ export default function Home() {
               )}
             </CardContent>
           </Card>
-          <Card className="lg:col-span-2">
+          <Card>
             <CardHeader><CardTitle as="h2">{COPY.HOME.KEY_DEALS}</CardTitle></CardHeader>
             <CardContent>
               {data.keyDeals.length === 0 ? <p className="text-body text-fg-muted">{COPY.HOME.KEY_DEALS_EMPTY}</p> : (

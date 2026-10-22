@@ -14,6 +14,7 @@ import * as feed from "./feed.js";
 import * as notifications from "./notifications.js";
 import * as approvals from "./approvals.js";
 import * as email from "./email.js";
+import { assistant } from "./assistant.js";
 import { QueryError, resolveDateLiteral } from "./query.js";
 import { convertLead } from "./convert.js";
 import { massUpdate } from "./mass.js";
@@ -95,7 +96,7 @@ function home(ctx) {
   }).records;
   const sum = (list) => list.reduce((s, o) => s + Number(currency.toCorporate(ctx.db, o.amount ?? 0, o.currency_iso_code) ?? 0), 0);
   return {
-    tasks, events, recent, keyDeals,
+    tasks, events, recent, keyDeals, assistant: assistant(ctx),
     quarter: {
       ...quarter,
       closedWon: sum(opps.filter((o) => o.is_won)),

@@ -21,9 +21,11 @@ import ConvertLeadModal from "@/records/ConvertLeadModal.jsx";
 import FeedPanel from "@/feed/FeedPanel.jsx";
 import ApprovalBar from "@/approvals/ApprovalBar.jsx";
 import ApprovalHistory from "@/approvals/ApprovalHistory.jsx";
+import StageHistory from "@/records/StageHistory.jsx";
 
 const SYSTEM_SECTION = ["owner", "created_by", "created_at", "updated_by", "updated_at"];
 const ACTIVITY_OBJECTS = new Set(["task", "event", "note"]);
+const QUICK_CASE = { account: (r) => ({ account: r.id }), contact: (r) => ({ contact: r.id, ...(r.account ? { account: r.account } : {}) }) };
 
 function Section({ title, fields, meta, record, onSaved, readOnly }) {
   return (
@@ -41,6 +43,12 @@ function Section({ title, fields, meta, record, onSaved, readOnly }) {
       </dl>
     </section>
   );
+}
+
+function QuickCreate({ object, open, initial, initialNames, onClose, onSaved }) {
+  const { meta } = useObjectMeta(open ? object : null);
+  return <RecordModal meta={meta} open={open} initial={initial} initialNames={initialNames} onClose={onClose}
+    onSaved={(_, { andNew }) => { if (!andNew) onClose(); onSaved(); }} />;
 }
 
 export default function RecordPage() {
@@ -135,6 +143,7 @@ export default function RecordPage() {
     { id: "chatter", label: COPY.FEED.TAB, content: <FeedPanel object={object} recordId={id} version={version} onPosted={bump} /> },
     { id: "related", label: COPY.RECORD.RELATED, content: (
       <div className="flex flex-col gap-4 pt-4">
+        {object === "opportunity" && <StageHistory recordId={id} version={version} />}
         <RelatedTab object={object} record={record} version={version} onChanged={reload} />
         {approvals.data && (approvals.data.hasProcess || approvals.data.history.length > 0) && <ApprovalHistory history={approvals.data.history} />}
       </div>
@@ -156,6 +165,8 @@ export default function RecordPage() {
             <div className="flex flex-wrap gap-2">
               {object === "lead" && !converted && <Button onClick={() => setModal("convert")}>{COPY.RECORD.CONVERT}</Button>}
               {object === "opportunity" && <Button variant="secondary" onClick={createQuote} loading={busy}>{COPY.RECORD.CREATE_QUOTE}</Button>}
+              {QUICK_CASE[object] && <Button variant="secondary" onClick={() => setModal("newCase")}>{COPY.RECORD.NEW_CASE}</Button>}
+              {QUICK_CASE[object] && <Button variant="secondary" onClick={() => setModal("newNote")}>{COPY.RECORD.NEW_NOTE}</Button>}
               <Button variant="secondary" onClick={toggleFollow} aria-pressed={following}>
                 {following ? <Check aria-hidden="true" className="h-4 w-4" /> : <Plus aria-hidden="true" className="h-4 w-4" />}
                 {following ? COPY.FEED.FOLLOWING : COPY.FEED.FOLLOW}
@@ -195,6 +206,14 @@ export default function RecordPage() {
       <RecordModal meta={meta} open={modal === "edit"} record={record} onClose={() => setModal(null)} onSaved={(rec) => { setModal(null); saved(rec); }} />
       <RecordModal meta={meta} open={modal === "clone"} initial={cloneValues} initialNames={record.$names} onClose={() => setModal(null)}
         onSaved={(rec) => { setModal(null); navigate(`/r/${object}/${rec.id}`); }} />
+      {QUICK_CASE[object] && (
+        <>
+          <QuickCreate object="case" open={modal === "newCase"} initial={QUICK_CASE[object](record)}
+            initialNames={{ [object]: record.name, account: record.$names?.account ?? record.name }} onClose={() => setModal(null)} onSaved={bump} />
+          <QuickCreate object="note" open={modal === "newNote"} initial={{ what: record.id }} initialNames={{ what: record.name }}
+            onClose={() => setModal(null)} onSaved={bump} />
+        </>
+      )}
       <OwnerModal open={modal === "owner"} busy={busy} currentOwnerId={record.ownerId} onClose={() => setModal(null)} onConfirm={changeOwner} />
       {object === "lead" && <ConvertLeadModal lead={record} open={modal === "convert"} onClose={(converted) => { setModal(null); if (converted) { reload(); bump(); } }} />}
     </div>
