@@ -4,7 +4,7 @@ import { createRecord, listRecords, ValidationError } from "./records.js";
 export class CsvError extends Error {}
 
 export function parseCsv(text) {
-  const src = String(text ?? "").replace(/^﻿/, "");
+  const src = String(text ?? "").replace(/^\uFEFF/, "");
   const rows = [];
   let row = [];
   let cell = "";

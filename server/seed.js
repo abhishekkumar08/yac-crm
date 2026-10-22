@@ -76,7 +76,7 @@ function seedRecords(db, today) {
   const at = (offset, hour, minute = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset, hour, minute).toISOString();
   const userCtx = (id) => ({ db, user: { id, profile: id === USERS[0][0] ? "admin" : "standard", roleId: USERS.find((u) => u[0] === id)[3] } });
   const admin = userCtx(USERS[0][0]);
-  const sellers = [USERS[1][0], USERS[2][0], USERS[3][0]];
+  const sellers = [USERS[0][0], USERS[1][0], USERS[2][0], USERS[3][0]];
   const support = USERS[4][0];
 
   tx(db, () => {
@@ -149,7 +149,7 @@ function seedRecords(db, today) {
       const offset = between(-120, 150);
       const stage = offset < -10 ? pick(["Closed Won", "Closed Won", "Closed Lost"])
         : pick(["Prospecting", "Qualification", "Needs Analysis", "Value Proposition", "Id. Decision Makers",
-          "Perception Analysis", "Proposal/Price Quote", "Negotiation/Review", "Closed Won"]);
+          "Perception Analysis", "Proposal/Price Quote", "Negotiation/Review", ...(offset <= 0 ? ["Closed Won"] : [])]);
       const opp = createRecord(userCtx(acc.ownerId), "opportunity", {
         name: `${acc.name} - ${pick(["Expansion", "Renewal", "New Platform", "Pilot", "Upgrade"])}`, account: acc.id,
         contact: contacts.find((c) => c.account === acc.id)?.id, close_date: day(offset), stage,
