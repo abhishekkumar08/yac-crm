@@ -19,6 +19,8 @@ import RecordModal from "@/records/RecordModal.jsx";
 import OwnerModal from "@/records/OwnerModal.jsx";
 import ConvertLeadModal from "@/records/ConvertLeadModal.jsx";
 import FeedPanel from "@/feed/FeedPanel.jsx";
+import ApprovalBar from "@/approvals/ApprovalBar.jsx";
+import ApprovalHistory from "@/approvals/ApprovalHistory.jsx";
 
 const SYSTEM_SECTION = ["owner", "created_by", "created_at", "updated_by", "updated_at"];
 const ACTIVITY_OBJECTS = new Set(["task", "event", "note"]);
@@ -44,7 +46,7 @@ function Section({ title, fields, meta, record, onSaved, readOnly }) {
 export default function RecordPage() {
   const { object, id } = useParams();
   const navigate = useNavigate();
-  const { notify, confirmAction } = useNotifications();
+  const { notify, confirmAction, promptAction } = useNotifications();
   const { meta, error: metaError } = useObjectMeta(object);
   const { data: record, error, loading, reload, setData } = useApi(`/records/${object}/${id}`);
   const [modal, setModal] = useState(null);
@@ -52,6 +54,7 @@ export default function RecordPage() {
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState("details");
   const [following, setFollowing] = useState(false);
+  const approvals = useApi(`/records/${object}/${id}/approvals?v=${version}`);
   useEffect(() => {
     let live = true;
     api(`/records/${object}/${id}/feed`).then((f) => live && setFollowing(f.following), () => {});
@@ -110,6 +113,16 @@ export default function RecordPage() {
   const highlights = meta.layout.highlights.map((n) => byName.get(n)).filter(Boolean);
   const sections = meta.layout.sections.map((s) => ({ ...s, fields: s.fields.map((n) => byName.get(n)).filter((f) => f && !f.system) }))
     .filter((s) => s.fields.length);
+  const pending = approvals.data?.history.find((h) => h.status === "pending") ?? null;
+  const submitForApproval = async () => {
+    const comment = await promptAction({ title: COPY.APPROVAL.SUBMIT_TITLE, description: COPY.APPROVAL.COMMENT,
+      confirmText: COPY.APPROVAL.SUBMIT, cancelText: COPY.COMMON.CANCEL });
+    if (comment === null) return;
+    api(`/records/${object}/${id}/approvals`, { method: "POST", body: { comment } }).then(
+      () => { notify(COPY.APPROVAL.SUBMITTED, "success"); bump(); },
+      (err) => notify(err.message, "error"),
+    );
+  };
   const cloneValues = Object.fromEntries(meta.fields.filter((f) => !f.system && !f.readonly).map((f) => [f.name, record[f.name]]));
 
   const tabs = [
@@ -120,7 +133,12 @@ export default function RecordPage() {
       </div>
     ) },
     { id: "chatter", label: COPY.FEED.TAB, content: <FeedPanel object={object} recordId={id} version={version} onPosted={bump} /> },
-    { id: "related", label: COPY.RECORD.RELATED, content: <div className="pt-4"><RelatedTab object={object} record={record} version={version} onChanged={reload} /></div> },
+    { id: "related", label: COPY.RECORD.RELATED, content: (
+      <div className="flex flex-col gap-4 pt-4">
+        <RelatedTab object={object} record={record} version={version} onChanged={reload} />
+        {approvals.data && (approvals.data.hasProcess || approvals.data.history.length > 0) && <ApprovalHistory history={approvals.data.history} />}
+      </div>
+    ) },
     { id: "history", label: COPY.RECORD.HISTORY, content: <div className="pt-4"><HistoryList object={object} id={id} version={version} /></div> },
   ];
 
@@ -145,6 +163,7 @@ export default function RecordPage() {
               {!converted && <Button variant="secondary" onClick={() => setModal("edit")}>{COPY.COMMON.EDIT}</Button>}
               <Menu label={COPY.COMMON.EDIT} align="end" trigger={<IconButton icon={MoreVertical} label={COPY.COMMON.EDIT} variant="secondary" />}
                 items={[
+                  ...(approvals.data?.hasProcess && !pending ? [{ label: COPY.APPROVAL.SUBMIT, onSelect: submitForApproval }] : []),
                   { label: COPY.COMMON.CHANGE_OWNER, onSelect: () => setModal("owner") },
                   { label: COPY.COMMON.CLONE, onSelect: () => setModal("clone") },
                   { label: COPY.COMMON.DELETE, tone: "danger", onSelect: remove },
@@ -165,6 +184,7 @@ export default function RecordPage() {
       </Card>
 
       {converted && <Alert tone="info">{COPY.CONVERT.ALREADY}</Alert>}
+      <ApprovalBar pending={pending} onChanged={() => { reload(); bump(); }} />
       {meta.pathField && <PathBar meta={meta} record={record} busy={busy} onChange={(v) => patch({ [meta.pathField]: v })} onConvert={() => setModal("convert")} />}
 
       <div className={ACTIVITY_OBJECTS.has(object) ? "" : "grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]"}>

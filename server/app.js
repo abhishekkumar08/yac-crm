@@ -12,6 +12,7 @@ import * as currency from "./currency.js";
 import * as files from "./files.js";
 import * as feed from "./feed.js";
 import * as notifications from "./notifications.js";
+import * as approvals from "./approvals.js";
 import { QueryError, resolveDateLiteral } from "./query.js";
 import { convertLead } from "./convert.js";
 import { massUpdate } from "./mass.js";
@@ -21,7 +22,7 @@ import { COOKIE, login, createSession, sessionUser, destroySession, readCookie }
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError, files.FileError, feed.FeedError];
+const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError, files.FileError, feed.FeedError, approvals.ApprovalError];
 
 const wrap = (fn) => (req, res, next) => {
   try {
@@ -227,6 +228,18 @@ export function createApp(db) {
   api.delete("/feed/:id", wrap((req, res) => { feed.deleteItem(req.ctx, req.params.id); res.status(204).end(); }));
   api.get("/notifications", wrap((req) => notifications.listNotifications(req.ctx)));
   api.post("/notifications/read", wrap((req) => { notifications.markRead(req.ctx, req.body?.ids); return { ok: true }; }));
+  api.get("/meta/approval-processes", wrap((req) => approvals.listProcesses(db, req.query.object)));
+  api.post("/meta/approval-processes", admin, wrap((req, res) => { res.status(201); return approvals.saveProcess(db, req.body ?? {}); }));
+  api.put("/meta/approval-processes/:id", admin, wrap((req) => approvals.saveProcess(db, { ...req.body, id: req.params.id })));
+  api.delete("/meta/approval-processes/:id", admin, wrap((req, res) => { approvals.deleteProcess(db, req.params.id); res.status(204).end(); }));
+  api.get("/records/:object/:id/approvals", wrap((req) => ({
+    history: approvals.historyFor(req.ctx, req.params.object, req.params.id),
+    hasProcess: approvals.listProcesses(db, req.params.object).some((p) => p.active),
+  })));
+  api.post("/records/:object/:id/approvals", wrap((req, res) => { res.status(201); return approvals.submit(req.ctx, req.params.object, req.params.id, req.body?.comment); }));
+  api.post("/approvals/:id/decide", wrap((req) => approvals.decide(req.ctx, req.params.id, req.body?.decision, req.body?.comment)));
+  api.post("/approvals/:id/recall", wrap((req) => { approvals.recall(req.ctx, req.params.id, req.body?.comment); return { ok: true }; }));
+  api.get("/approvals/pending", wrap((req) => approvals.pendingFor(req.ctx)));
   api.get("/recycle-bin", wrap((req) => records.recycleBin(req.ctx)));
   api.post("/recycle-bin/:id/restore", wrap((req) => records.restoreRecord(req.ctx, req.params.id)));
   api.post("/leads/:id/convert", wrap((req) => convertLead(req.ctx, req.params.id, req.body ?? {})));

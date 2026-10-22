@@ -11,10 +11,12 @@ import Roles from "@/setup/Roles.jsx";
 import Sharing from "@/setup/Sharing.jsx";
 import Automation from "@/setup/Automation.jsx";
 import Currencies from "@/setup/Currencies.jsx";
+import ApprovalProcesses from "@/setup/ApprovalProcesses.jsx";
 
 const NAV = [
   ["/setup", COPY.SETUP.HOME], ["/setup/objects", COPY.SETUP.OBJECT_MANAGER], ["/setup/users", COPY.SETUP.USERS],
   ["/setup/roles", COPY.SETUP.ROLES], ["/setup/sharing", COPY.SETUP.SHARING], ["/setup/automation", COPY.SETUP.AUTOMATION],
+  ["/setup/approvals", COPY.SETUP.APPROVALS],
   ["/setup/currencies", COPY.SETUP.CURRENCY.TITLE],
 ];
 
@@ -41,6 +43,7 @@ export default function SetupRoutes() {
           <Route path="sharing" element={<Sharing />} />
           <Route path="automation" element={<Automation />} />
           <Route path="currencies" element={<Currencies />} />
+          <Route path="approvals" element={<ApprovalProcesses />} />
         </Routes>
       </div>
     </div>

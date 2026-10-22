@@ -4,6 +4,7 @@ import { hashPassword } from "./auth.js";
 import { seedMetadata, createAutomation } from "./metadata.js";
 import { createRecord, updateRecord } from "./records.js";
 import { saveReport, saveDashboard } from "./reports.js";
+import { saveProcess } from "./approvals.js";
 
 export const DEMO_PASSWORD = "demo1234";
 
@@ -224,6 +225,8 @@ function seedRecords(db, today) {
     { reportId: sources.id, type: "pie", title: "Leads by Source" },
     { reportId: cases.id, type: "donut", title: "Open Cases by Priority" },
   ] });
+  saveProcess(db, { object: "opportunity", name: "Large deal review", criteria: "amount >= 100000", approverType: "manager",
+    lockRecord: true, approveActions: [{ field: "next_step", value: "'Approved for proposal'" }], rejectActions: [] });
   createAutomation(db, { object: "case", name: "Follow up on high-priority cases", trigger: "create_or_update",
     criteria: "ISPICKVAL(priority, 'High') && NOT(ISPICKVAL(status, 'Closed'))",
     actions: [{ type: "create_task", subject: "Call the customer about this case", dueInDays: 1, assignTo: "owner" }] });

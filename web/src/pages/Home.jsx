@@ -30,6 +30,7 @@ export default function Home() {
   const { notify } = useNotifications();
   const chart = useChartTheme();
   const { data, error, loading, reload } = useApi("/home");
+  const approvals = useApi("/approvals/pending");
   const iconFor = (name) => objectIcon(objects.find((o) => o.name === name)?.icon);
 
   if (error) return <ErrorState message={error.message} onRetry={reload} retryLabel={COPY.COMMON.RETRY} />;
@@ -78,6 +79,19 @@ export default function Home() {
               )}
             </CardContent>
           </Card>
+          {approvals.data?.length > 0 && (
+            <Card className="lg:col-span-3">
+              <CardHeader><CardTitle as="h2">{COPY.APPROVAL.ITEMS}</CardTitle></CardHeader>
+              <CardContent>
+                <List>
+                  {approvals.data.map((a) => (
+                    <ListRow key={a.id} title={<TextLink as={Link} to={`/r/${a.object}/${a.recordId}`}>{a.recordName}</TextLink>}
+                      description={COPY.APPROVAL.FROM(a.submittedByName ?? "")} meta={formatDate(a.submittedAt)} />
+                  ))}
+                </List>
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader><CardTitle as="h2">{COPY.HOME.EVENTS}</CardTitle></CardHeader>
             <CardContent>

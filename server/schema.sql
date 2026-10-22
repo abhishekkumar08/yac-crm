@@ -94,3 +94,19 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TEXT NOT NULL, read_at TEXT
 );
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, created_at);
+CREATE TABLE IF NOT EXISTS approval_processes (
+  id TEXT PRIMARY KEY, object TEXT NOT NULL, name TEXT NOT NULL, criteria TEXT NOT NULL,
+  approver_type TEXT NOT NULL CHECK (approver_type IN ('manager', 'user')), approver_id TEXT,
+  lock_record INTEGER NOT NULL DEFAULT 1, approve_actions TEXT NOT NULL DEFAULT '[]',
+  reject_actions TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS approval_requests (
+  id TEXT PRIMARY KEY, process_id TEXT NOT NULL, object TEXT NOT NULL, record_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'recalled')),
+  submitted_by TEXT NOT NULL, approver_id TEXT NOT NULL, submitted_at TEXT NOT NULL, decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS approval_requests_record ON approval_requests (record_id, status);
+CREATE TABLE IF NOT EXISTS approval_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL, action TEXT NOT NULL, actor_id TEXT NOT NULL,
+  comment TEXT, at TEXT NOT NULL
+);

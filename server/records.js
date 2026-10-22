@@ -9,6 +9,7 @@ import { coerce, formatAutonumber, COMPUTED_TYPES } from "../shared/field-types.
 import { OPPORTUNITY_STAGES } from "./standard-objects.js";
 import { runAutomations } from "./automation.js";
 import { afterRecordSave } from "./feed.js";
+import { assertUnlocked } from "./approvals.js";
 
 export class ValidationError extends Error {
   constructor(errors) {
@@ -330,6 +331,7 @@ export function updateRecord(ctx, object, id, patch = {}, opts = {}) {
     if (!row || row.object !== object) throw new NotFoundError("Record not found.");
     const before = toRecord(row);
     if (!opts.system && !canEdit(ctx.db, ctx.user, before)) throw new ForbiddenError("You can't edit this record.");
+    if (!opts.system) assertUnlocked(ctx, id);
     const { rec, data } = prepare(ctx, meta, before, patch, opts);
     const changed = rec.ownerId !== before.ownerId || rec.name !== before.name
       || meta.fields.some((f) => !f.system && !same(before[f.name], rec[f.name]));
@@ -379,6 +381,7 @@ export function deleteRecord(ctx, object, id) {
     const row = liveRow(ctx.db, id);
     if (!row || row.object !== object) throw new NotFoundError("Record not found.");
     if (!canEdit(ctx.db, ctx.user, toRecord(row))) throw new ForbiddenError("You can't delete this record.");
+    assertUnlocked(ctx, id);
     const removed = [];
     softDelete(ctx, row, now(), null, removed);
     for (const rec of removed) refreshParents(ctx, rec.object, rec, null);
