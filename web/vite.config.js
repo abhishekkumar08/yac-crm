@@ -11,7 +11,7 @@ export default defineConfig({
   root,
   plugins: [react(), kasumi()],
   resolve: {
-    dedupe: ["react", "react-dom", "react-router-dom", "recharts"],
+    dedupe: ["react", "react-dom", "react-router-dom", "recharts", "lucide-react"],
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
       "@shared": fileURLToPath(new URL("../shared", import.meta.url)),

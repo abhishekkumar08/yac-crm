@@ -1,18 +1,24 @@
 import { tx } from "./db.js";
 import { ymd, addDays } from "../shared/dates.js";
 import { createRecord, updateRecord, getRecord, listRecords, ValidationError } from "./records.js";
+import { getObject } from "./metadata.js";
 
 const ADDRESS = ["street", "city", "state", "postal_code", "country"];
 const copy = (src, pairs) => Object.fromEntries(pairs.map(([to, from]) => [to, src[from]]).filter(([, v]) => v !== null && v !== undefined));
 
+const isConvertedStatus = (field, value) => (field.picklist ?? []).includes(value) && /\bConverted\b/.test(value)
+  && !/\bNot Converted\b/.test(value);
+
 export function convertLead(ctx, leadId, {
-  accountId, accountName, contactId, createOpportunity = true, opportunityName, ownerId,
+  accountId, accountName, contactId, opportunityId, createOpportunity = true, opportunityName, ownerId,
   convertedStatus = "Closed - Converted",
 } = {}) {
   const today = ctx.today ?? new Date();
   return tx(ctx.db, () => {
     const lead = getRecord(ctx, "lead", leadId);
     if (lead.is_converted) throw new ValidationError({ _record: "This lead is already converted." });
+    const statusField = getObject(ctx.db, "lead").fields.find((f) => f.name === "status");
+    if (!isConvertedStatus(statusField, convertedStatus)) throw new ValidationError({ status: "Choose a converted status." });
     const owner = ownerId ?? lead.ownerId;
 
     const account = accountId
@@ -34,7 +40,7 @@ export function convertLead(ctx, leadId, {
           ...ADDRESS.map((p) => [`mailing_${p}`, `address_${p}`])]),
       });
 
-    const opportunity = createOpportunity
+    const opportunity = opportunityId ? getRecord(ctx, "opportunity", opportunityId) : createOpportunity
       ? createRecord(ctx, "opportunity", {
         name: opportunityName || `${account.name}-`, account: account.id, contact: contact.id, ownerId: owner,
         close_date: ymd(addDays(today, 30)), stage: "Prospecting", ...copy(lead, [["lead_source", "lead_source"]]),

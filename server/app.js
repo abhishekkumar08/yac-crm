@@ -1,7 +1,7 @@
 import express from "express";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { now, tx } from "./db.js";
+import { now } from "./db.js";
 import { canRead } from "./sharing.js";
 import { check } from "./expr.js";
 import * as meta from "./metadata.js";
@@ -10,6 +10,7 @@ import * as reports from "./reports.js";
 import * as users from "./users.js";
 import { QueryError, resolveDateLiteral } from "./query.js";
 import { convertLead } from "./convert.js";
+import { massUpdate } from "./mass.js";
 import { createQuote } from "./quotes.js";
 import { importCsv, exportCsv, CsvError } from "./csv.js";
 import { COOKIE, login, createSession, sessionUser, destroySession, readCookie } from "./auth.js";
@@ -76,9 +77,13 @@ function home(ctx) {
     WHERE ri.user_id = ? AND r.deleted_at IS NULL ORDER BY ri.at DESC LIMIT 10`).all(ctx.user.id)
     .filter((r) => canRead(ctx.db, ctx.user, { object: r.object, ownerId: r.owner_id }))
     .map(({ id, object, name }) => ({ id, object, name }));
+  const keyDeals = records.listRecords(ctx, "opportunity", {
+    scope: "mine", limit: 5, sort: { field: "updated_at", dir: "desc" },
+    filters: [{ field: "is_closed", op: "eq", value: false }],
+  }).records;
   const sum = (list) => list.reduce((s, o) => s + Number(o.amount ?? 0), 0);
   return {
-    tasks, events, recent,
+    tasks, events, recent, keyDeals,
     quarter: {
       ...quarter,
       closedWon: sum(opps.filter((o) => o.is_won)),
@@ -175,21 +180,7 @@ export function createApp(db) {
     res.status(201);
     return records.createRecord(req.ctx, req.params.object, req.body ?? {});
   }));
-  api.post("/records/:object/mass", wrap((req) => {
-    const { ids = [], action, ownerId } = req.body ?? {};
-    const out = { ok: [], failed: [] };
-    if (!["delete", "owner"].includes(action)) throw new QueryError("Unknown mass action.");
-    tx(db, () => ids.forEach((id) => {
-      try {
-        if (action === "delete") records.deleteRecord(req.ctx, req.params.object, id);
-        else records.updateRecord(req.ctx, req.params.object, id, { ownerId });
-        out.ok.push(id);
-      } catch (err) {
-        out.failed.push({ id, error: err.message });
-      }
-    }));
-    return out;
-  }));
+  api.post("/records/:object/mass", wrap((req) => massUpdate(req.ctx, req.params.object, req.body ?? {})));
   api.get("/records/:object/:id", wrap((req) => {
     const rec = records.getRecord(req.ctx, req.params.object, req.params.id);
     db.prepare(`INSERT INTO recent_items (user_id, record_id, at) VALUES (?, ?, ?)

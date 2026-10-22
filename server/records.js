@@ -132,6 +132,7 @@ function applyObjectRules(object, rec, before, input) {
     }
   }
   if (object === "case") {
+    if (!before) rec.is_closed_on_create = rec.status === "Closed";
     if (rec.status === "Closed" && !rec.closed_date) rec.closed_date = now();
     if (rec.status !== "Closed") rec.closed_date = null;
   }

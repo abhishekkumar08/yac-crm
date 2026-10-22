@@ -93,6 +93,19 @@ export default function Home() {
             </CardContent>
           </Card>
           <Card className="lg:col-span-2">
+            <CardHeader><CardTitle as="h2">{COPY.HOME.KEY_DEALS}</CardTitle></CardHeader>
+            <CardContent>
+              {data.keyDeals.length === 0 ? <p className="text-body text-fg-muted">{COPY.HOME.KEY_DEALS_EMPTY}</p> : (
+                <List>
+                  {data.keyDeals.map((o) => (
+                    <ListRow key={o.id} title={<TextLink as={Link} to={`/r/opportunity/${o.id}`}>{o.name}</TextLink>}
+                      description={o.$names?.account ?? undefined} meta={`${formatMoney(o.amount)} · ${o.stage}`} />
+                  ))}
+                </List>
+              )}
+            </CardContent>
+          </Card>
+          <Card className="lg:col-span-3">
             <CardHeader><CardTitle as="h2">{COPY.HOME.RECENT}</CardTitle></CardHeader>
             <CardContent>
               {data.recent.length === 0 ? <p className="text-body text-fg-muted">{COPY.HOME.RECENT_EMPTY}</p> : (

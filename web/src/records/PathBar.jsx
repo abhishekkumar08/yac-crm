@@ -48,6 +48,9 @@ export default function PathBar({ meta, record, onChange, onConvert, busy }) {
           );
         })}
       </ol>
+      {!target && currentStep === "__closed__" && meta.name !== "lead" && (
+        <Button size="sm" variant="secondary" onClick={() => setClosing(value)}>{COPY.RECORD.CHANGE_CLOSED_STAGE}</Button>
+      )}
       {target && !(meta.name === "lead" && record.is_converted) && (
         <Button size="sm" onClick={commit} loading={busy}>
           {target === "__closed__" && meta.name === "lead" ? COPY.RECORD.CONVERT

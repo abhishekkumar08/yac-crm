@@ -75,21 +75,54 @@ function insertRule(db, object, rule) {
   return id;
 }
 
-export function seedMetadata(db) {
-  if (db.prepare("SELECT count(*) AS n FROM objects").get().n > 0) return;
+function insertStandardObject(db, o, sort) {
+  db.prepare(`INSERT INTO objects (name, label, plural, prefix, custom, name_field, path_field, icon, sort)
+    VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)`).run(o.name, o.label, o.plural, o.prefix, o.nameField ?? "name",
+    o.pathField ?? null, o.icon ?? null, sort);
+  o.fields.forEach((fd, j) => insertField(db, o.name, fd, j));
+  db.prepare("INSERT INTO layouts (object, sections, related, highlights) VALUES (?, ?, ?, ?)")
+    .run(o.name, json(o.layout.sections), json(o.layout.related), json(o.layout.highlights));
+  for (const v of o.views) insertView(db, o.name, v);
+  for (const r of o.rules ?? []) insertRule(db, o.name, r);
+}
+
+function addMissingField(db, o, fd) {
+  const sort = db.prepare("SELECT coalesce(max(sort), 0) + 1 AS n FROM fields WHERE object = ?").get(o.name).n;
+  insertField(db, o.name, fd, sort);
+  const layout = db.prepare("SELECT sections FROM layouts WHERE object = ?").get(o.name);
+  const sections = parse(layout?.sections, []);
+  if (sections.some((sec) => sec.fields.includes(fd.name))) return;
+  const home = o.layout.sections.find((sec) => sec.fields.includes(fd.name))?.label;
+  const target = sections.find((sec) => sec.label === home) ?? sections[0];
+  if (!target) return;
+  target.fields.push(fd.name);
+  db.prepare("UPDATE layouts SET sections = ? WHERE object = ?").run(json(sections), o.name);
+}
+
+export function syncStandardMetadata(db) {
   tx(db, () => {
+    const added = new Set();
     STANDARD_OBJECTS.forEach((o, i) => {
-      db.prepare(`INSERT INTO objects (name, label, plural, prefix, custom, name_field, path_field, icon, sort)
-        VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)`).run(o.name, o.label, o.plural, o.prefix, o.nameField ?? "name",
-        o.pathField ?? null, o.icon ?? null, i);
-      o.fields.forEach((fd, j) => insertField(db, o.name, fd, j));
-      db.prepare("INSERT INTO layouts (object, sections, related, highlights) VALUES (?, ?, ?, ?)")
-        .run(o.name, json(o.layout.sections), json(o.layout.related), json(o.layout.highlights));
-      for (const v of o.views) insertView(db, o.name, v);
-      for (const r of o.rules ?? []) insertRule(db, o.name, r);
+      if (!objectExists(db, o.name)) {
+        insertStandardObject(db, o, i);
+        added.add(o.name);
+        return;
+      }
+      const have = new Set(getFields(db, o.name).map((f) => f.name));
+      for (const fd of o.fields) if (!have.has(fd.name)) addMissingField(db, o, fd);
     });
+    if (!added.size) return;
+    for (const o of STANDARD_OBJECTS) {
+      if (added.has(o.name)) continue;
+      const wanted = o.layout.related.filter((r) => added.has(r.object));
+      if (!wanted.length) continue;
+      const related = parse(db.prepare("SELECT related FROM layouts WHERE object = ?").get(o.name)?.related, []);
+      db.prepare("UPDATE layouts SET related = ? WHERE object = ?").run(json([...related, ...wanted]), o.name);
+    }
   });
 }
+
+export const seedMetadata = syncStandardMetadata;
 
 export function listObjects(db) {
   return db.prepare("SELECT * FROM objects ORDER BY custom, sort, label").all().map(objectFromRow);

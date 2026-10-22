@@ -16,6 +16,7 @@ import FilterPanel from "@/records/FilterPanel.jsx";
 import ColumnPicker from "@/records/ColumnPicker.jsx";
 import RecordModal from "@/records/RecordModal.jsx";
 import OwnerModal from "@/records/OwnerModal.jsx";
+import MassActionModal from "@/records/MassActionModal.jsx";
 import ImportModal from "@/records/ImportModal.jsx";
 import ViewModal from "@/records/ViewModal.jsx";
 
@@ -116,19 +117,24 @@ function ObjectList({ meta }) {
 
   const deleteRecords = async (ids) => {
     if (!(await confirmAction(dangerConfirm(COPY.COMMON.DELETE, COPY.LIST.CONFIRM_DELETE(ids.length))))) return;
-    api(`/records/${meta.name}/mass`, { method: "POST", body: { ids, action: "delete" } }).then(
-      (res) => { notify(COPY.LIST.MASS_DONE(res.ok.length, res.failed.length), res.failed.length ? "warning" : "success"); setSelected(new Set()); reload(); },
-      (err) => notify(err.message, "error"),
-    );
+    runMass({ ids, action: "delete" });
   };
 
-  const changeOwner = (ids) => (ownerId) => {
+  const runMass = (body) => {
     setBusy(true);
-    api(`/records/${meta.name}/mass`, { method: "POST", body: { ids, action: "owner", ownerId } }).then(
-      (res) => { setBusy(false); setModal(null); notify(COPY.LIST.MASS_DONE(res.ok.length, res.failed.length), res.failed.length ? "warning" : "success"); setSelected(new Set()); reload(); },
+    api(`/records/${meta.name}/mass`, { method: "POST", body }).then(
+      (res) => {
+        setBusy(false);
+        setModal(null);
+        notify(COPY.LIST.MASS_DONE(res.ok.length, res.failed.length, res.failed[0]?.error), res.failed.length ? "warning" : "success");
+        setSelected(new Set());
+        reload();
+      },
       (err) => { setBusy(false); notify(err.message, "error"); },
     );
   };
+  const canStatus = meta.name === "lead";
+  const canCampaign = meta.name === "lead" || meta.name === "contact";
 
   const fields = meta.fields;
   const totalPages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
@@ -196,7 +202,9 @@ function ObjectList({ meta }) {
       {selected.size > 0 && (
         <div className="flex items-center gap-2 rounded-card border border-line bg-surface px-3 py-2">
           <span className="text-label text-fg">{COPY.LIST.SELECTED(selected.size)}</span>
-          <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setModal({ type: "owner", ids: [...selected] })}>{COPY.LIST.MASS_OWNER}</Button>
+          {canStatus && <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setModal({ type: "status", ids: [...selected] })}>{COPY.LIST.MASS_STATUS}</Button>}
+          {canCampaign && <Button size="sm" variant="secondary" className={canStatus ? undefined : "ml-auto"} onClick={() => setModal({ type: "campaign", ids: [...selected] })}>{COPY.LIST.MASS_CAMPAIGN}</Button>}
+          <Button size="sm" variant="secondary" className={canCampaign ? undefined : "ml-auto"} onClick={() => setModal({ type: "owner", ids: [...selected] })}>{COPY.LIST.MASS_OWNER}</Button>
           <Button size="sm" variant="destructive" onClick={() => deleteRecords([...selected])}>{COPY.LIST.MASS_DELETE}</Button>
         </div>
       )}
@@ -227,7 +235,10 @@ function ObjectList({ meta }) {
           if (!andNew) navigate(`/r/${meta.name}/${saved.id}`); else reload();
         }} />
       <OwnerModal open={modal?.type === "owner"} busy={busy} currentOwnerId={modal?.ownerId} onClose={() => setModal(null)}
-        onConfirm={(ownerId) => changeOwner(modal.ids)(ownerId)} />
+        onConfirm={(ownerId) => runMass({ ids: modal.ids, action: "owner", ownerId })} />
+      <MassActionModal meta={meta} kind={modal?.type === "status" ? "status" : "campaign"} busy={busy}
+        open={modal?.type === "status" || modal?.type === "campaign"} onClose={() => setModal(null)}
+        onConfirm={(body) => runMass({ ...body, ids: modal.ids })} />
       <ImportModal meta={meta} open={modal?.type === "import"} onClose={() => setModal(null)} onImported={reload} />
       <ViewModal open={modal?.type === "saveAs" || modal?.type === "rename"} busy={busy}
         title={modal?.type === "rename" ? COPY.LIST.RENAME : COPY.LIST.SAVE_AS}

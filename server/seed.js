@@ -161,6 +161,11 @@ function seedRecords(db, today) {
           });
         }
       }
+      if (opp.contact) {
+        createRecord(userCtx(acc.ownerId), "opportunity_contact_role", {
+          opportunity: opp.id, contact: opp.contact, role: pick(["Decision Maker", "Economic Buyer", "Evaluator"]), is_primary: true,
+        });
+      }
       opps.push(opp);
     }
 
