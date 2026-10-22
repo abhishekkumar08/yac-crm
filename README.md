@@ -45,6 +45,11 @@ npm run build        # web build into dist/, served by the API when present
 | API | `server/app.js` | REST under `/api`, session cookie, JSON-only mutations |
 | Web | `web/src` | React + Kasumi; generic list view and record page for any object, plus purpose-built screens |
 
+## Reference research
+
+`docs/research/salesforce-observation.md`: what was observed (behaviour and structure only) from a Salesforce
+Developer Edition org with the REA tool, and which gaps were closed.
+
 ## Not done yet
 
 - Real email sending / inbox sync (emails are logged as activities only), approvals, a social feed,
