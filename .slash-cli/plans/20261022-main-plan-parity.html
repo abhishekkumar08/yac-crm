@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>yac-crm parity round 2 plan</title>
+<style>
+body{font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 16px;color:#1d1d1f}
+h1{font-size:26px;margin-bottom:4px}h2{margin-top:36px;border-bottom:1px solid #ddd;padding-bottom:4px}h3{margin-top:26px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}
+code,pre{font:13px ui-monospace,Menlo,monospace;background:#f5f5f7}pre{padding:10px;overflow-x:auto}.task{border-left:3px solid #6b5bd6;padding-left:14px}
+</style></head><body>
+<h1>yac-crm parity round 2 — implementation plan</h1>
+<p>Implements <code>docs/specs/2026-10-22-parity-design.md</code>: multi-currency, files, Chatter, approvals, email, fidelity items, mobile.</p>
+<blockquote>For agentic workers: execute task by task with <code>test-driven-development</code>; checkbox steps.</blockquote>
+<p><b>Goal:</b> close the remaining Salesforce behaviour gaps. <b>Architecture:</b> new tables + one small service per area in <code>server/</code>, two hooks in the record save pipeline (lock check before write, feed tracking after write), new tabs/actions in the existing pages. <b>Stack:</b> unchanged, plus <code>nodemailer</code> for the optional SMTP transport.</p>
+
+<h2>Global constraints</h2>
+<ul>
+<li>Visuals stay Kasumi; no Salesforce name/logo/skin. Strings in <code>web/src/copy.js</code>.</li>
+<li>Local only. Email defaults to the local outbox; SMTP off until an admin enables it; password only from env <code>CRM_SMTP_PASSWORD</code>. Tests never send real mail.</li>
+<li>Files ≤ 10 MB, stored as <code>data/files/&lt;fileId&gt;</code> (never a user-supplied path); access follows the parent record's sharing.</li>
+<li>Fixed currency rates; corporate currency is the reporting currency.</li>
+<li>Existing DBs upgrade in place: new tables via <code>CREATE TABLE IF NOT EXISTS</code>, new columns via an idempotent <code>migrate(db)</code>.</li>
+</ul>
+
+<h2>Tasks</h2>
+
+<div class="task"><h3>1. Multi-currency</h3>
+<p><b>Files:</b> server/currency.js, server/schema.sql (currencies, org_settings), server/db.js (migrate: users.default_currency), server/metadata.js (pseudo field), server/records.js (default + coerce + inherit + roll-up conversion), server/reports.js (convert sums, forecast), server/app.js (routes), web: format.js, FieldValue, setup/Currencies.jsx; test/currency.test.js</p>
+<p><b>Produces:</b> <code>getSettings(db) → {multiCurrency, corporate}</code>, <code>listCurrencies(db)</code>, <code>saveCurrencies(db, {multiCurrency, corporate, currencies:[{isoCode,name,rate,active}]})</code>, <code>convert(db, amount, from, to) → number</code>, <code>toCorporate(db, amount, from)</code>. Records carry <code>currency_iso_code</code> when enabled; <code>getObject</code> adds field <code>{name:"currency_iso_code", label:"Record Currency", type:"picklist", picklist: active codes}</code>.</p>
+<p>Tests: disabled → no field; enabled → default user/corporate currency; inactive code rejected; line item and quote take opportunity currency; account roll-up of EUR opportunity converts to account currency; report sum and forecast in corporate.</p></div>
+
+<div class="task"><h3>2. Files</h3>
+<p><b>Files:</b> server/files.js, schema (files), app.js (upload JSON base64, download, list, delete), web: records/FilesCard.jsx in Related tab; test/files.test.js</p>
+<p><b>Produces:</b> <code>addFile(ctx, object, recordId, {name, type, data}) → File</code>, <code>listFiles(ctx, object, recordId)</code>, <code>readFile(ctx, id) → {file, path}</code>, <code>deleteFile(ctx, id)</code>. Tests: size limit, sharing applies, deleted files hidden, name sanitised in Content-Disposition.</p></div>
+
+<div class="task"><h3>3. Chatter + notifications</h3>
+<p><b>Files:</b> server/feed.js, server/notifications.js, schema (feed_items, feed_comments, feed_likes, feed_mentions, follows, notifications), records.js afterSave hook, app.js routes, web: records/FeedPanel.jsx, pages/Chatter.jsx, shell bell; test/feed.test.js</p>
+<p><b>Produces:</b> <code>post(ctx, recordId, body)</code>, <code>comment(ctx, itemId, body)</code>, <code>toggleLike(ctx, itemId)</code>, <code>deleteItem(ctx, itemId)</code>, <code>recordFeed(ctx, recordId)</code>, <code>feed(ctx, scope: "following"|"mentions"|"all")</code>, <code>toggleFollow(ctx, recordId) → bool</code>, <code>isFollowing</code>, <code>trackChanges(ctx, meta, before, after)</code>; <code>notify(db, userId, {type, title, body, link})</code>, <code>listNotifications(ctx)</code>, <code>markRead(ctx, ids?)</code>. Mentions are tokens <code>@[Name](userId)</code>.</p>
+<p>Tests: post + comment + like; mention notifies and shows in "mentions"; tracked stage change creates an item; following feed shows followed records only; sharing hides items on unreadable records; only author/admin deletes.</p></div>
+
+<div class="task"><h3>4. Approvals</h3>
+<p><b>Files:</b> server/approvals.js, schema (approval_processes, approval_requests, approval_history), records.js lock check, app.js routes, web: records/ApprovalBar.jsx, Approval History card, Home Items to Approve, setup/ApprovalProcesses.jsx; test/approvals.test.js</p>
+<p><b>Produces:</b> process CRUD, <code>submit(ctx, object, id, comment)</code>, <code>decide(ctx, requestId, "approve"|"reject", comment)</code>, <code>recall(ctx, requestId, comment)</code>, <code>pendingFor(ctx)</code>, <code>historyFor(ctx, recordId)</code>, <code>assertUnlocked(ctx, record)</code>.</p>
+<p>Tests: no matching process → error; manager resolved from role tree; no manager → clear error; double submit blocked; locked record blocks edit/delete for others, allows approver/admin; approve runs field updates + notifies submitter; reject runs reject updates; recall by submitter only.</p></div>
+
+<div class="task"><h3>5. Email</h3>
+<p><b>Files:</b> server/email.js, schema (email_templates, email_messages), app.js async routes, web: Activity "Email" composer, pages/Outbox.jsx, setup/EmailTemplates.jsx, setup/Deliverability.jsx; test/email.test.js</p>
+<p><b>Produces:</b> template CRUD, <code>renderMerge(ctx, text, object, recordId) → string</code>, <code>sendEmail(ctx, {object, recordId, to, cc, bcc, subject, body, templateId}) → Promise&lt;EmailMessage&gt;</code>, <code>getDeliverability/saveDeliverability</code>, <code>setTransportFactory(fn)</code> (tests). Each send logs a completed Email task on the record.</p>
+<p>Tests: merge from record, account, contact, sender; unknown merge field → blank; outbox by default; SMTP path uses injected transport; SMTP without password → Failed with reason; invalid address rejected.</p></div>
+
+<div class="task"><h3>6. Fidelity</h3>
+<p>Stage History card on opportunities (history of stage, amount, close date, probability); Home Assistant (overdue tasks, opportunities closing ≤ 7 days with no activity for 14 days, leads untouched 7 days); New Case / New Note quick actions on account and contact. Test: assistant rules.</p></div>
+
+<div class="task"><h3>7. Mobile</h3>
+<p>Phone bottom bar (Kasumi <code>BottomBar</code>) below <code>lg</code>, tables inside horizontal scroll containers, header actions collapse, <code>manifest.webmanifest</code>. Playwright phone-width smoke: no page-level horizontal scroll on Home, list, record.</p></div>
+
+<div class="task"><h3>8. E2E + review</h3>
+<p>Specs: post with mention → mentioned user sees notification; submit → approve; email to outbox. Then a full review pass and fixes.</p></div>
+
+<h2>Review notes (inline eng review)</h2>
+<table><tr><th>Risk</th><th>Decision</th></tr>
+<tr><td>Circular imports (records ↔ approvals/feed)</td><td>Call-time only, same pattern as automation; no top-level use.</td></tr>
+<tr><td>Feed volume on big imports</td><td>Tracked items only on update, not create during CSV import (<code>opts.system</code> or import flag skips tracking).</td></tr>
+<tr><td>Base64 upload size</td><td>JSON limit raised to 15 MB for the upload route only.</td></tr>
+<tr><td>Currency mixing in roll-ups</td><td>Convert each child amount to the parent's currency via corporate.</td></tr>
+<tr><td>SMTP secret</td><td>Env only; Setup shows "password set: yes/no", never the value.</td></tr>
+</table>
+
+<h2>GSTACK REVIEW REPORT</h2>
+<table><tr><th>Run</th><th>Status</th><th>Findings</th></tr><tr><td>inline eng review</td><td>DONE</td><td>5 risks, decisions above</td></tr></table>
+<p>VERDICT: CLEARED to build.</p>
+<p>NO UNRESOLVED DECISIONS</p>
+</body></html>
