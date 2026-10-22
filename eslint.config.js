@@ -11,6 +11,10 @@ export default [
     languageOptions: { ecmaVersion: 2023, sourceType: "module", globals: globals.node },
   },
   {
+    files: ["e2e/**/*.js", "playwright.config.js"],
+    languageOptions: { ecmaVersion: 2023, sourceType: "module", globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     files: ["web/src/**/*.{js,jsx}"],
     languageOptions: { ecmaVersion: 2023, sourceType: "module", globals: globals.browser, parserOptions: { ecmaFeatures: { jsx: true } } },
     plugins: { "react-hooks": reactHooks },
