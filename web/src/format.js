@@ -35,8 +35,11 @@ const dateFmt = new Intl.DateTimeFormat(BRAND.LOCALE, { year: "numeric", month: 
 const dateTimeFmt = new Intl.DateTimeFormat(BRAND.LOCALE, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const timeFmt = new Intl.DateTimeFormat(BRAND.LOCALE, { hour: "numeric", minute: "2-digit" });
 
-export const formatMoney = (v, code = currency.corporate) => moneyFormat(code, false).format(Number(v ?? 0));
-export const formatMoneyShort = (v, code = currency.corporate) => moneyFormat(code, true).format(Number(v ?? 0));
+const ISO_CODE = /^[A-Z]{3}$/;
+const codeOr = (code) => (typeof code === "string" && ISO_CODE.test(code) ? code : currency.corporate);
+
+export const formatMoney = (v, code) => moneyFormat(codeOr(code), false).format(Number(v ?? 0));
+export const formatMoneyShort = (v, code) => moneyFormat(codeOr(code), true).format(Number(v ?? 0));
 
 export function formatRecordMoney(value, code) {
   const own = formatMoney(value, code || currency.corporate);

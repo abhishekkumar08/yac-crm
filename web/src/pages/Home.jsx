@@ -41,8 +41,8 @@ export default function Home() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title={COPY.HOME.GREETING(user.name.split(" ")[0])} />
-      {loading && !data ? <div className="grid gap-4 lg:grid-cols-3"><LoadingCard /><LoadingCard /><LoadingCard /></div> : (
-        <div className="grid gap-4 lg:grid-cols-3">
+      {loading && !data ? <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3"><LoadingCard /><LoadingCard /><LoadingCard /></div> : (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader><CardTitle as="h2">{COPY.HOME.QUARTER}</CardTitle></CardHeader>
             <CardContent className="flex flex-col gap-4">

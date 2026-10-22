@@ -33,7 +33,7 @@ export default function Kanban({ meta, records, groupField, onMoved }) {
   };
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-3">
+    <div className="relative flex gap-3 overflow-x-auto pb-3">
       {columns.filter((c) => c !== BLANK || grouped.get(BLANK).length).map((col) => {
         const items = grouped.get(col);
         const total = sumField ? items.reduce((s, r) => s + toCorporate(r.amount, r.currency_iso_code), 0) : null;

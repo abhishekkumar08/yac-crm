@@ -172,7 +172,7 @@ export default function RecordPage() {
                 {following ? COPY.FEED.FOLLOWING : COPY.FEED.FOLLOW}
               </Button>
               {!converted && <Button variant="secondary" onClick={() => setModal("edit")}>{COPY.COMMON.EDIT}</Button>}
-              <Menu label={COPY.COMMON.EDIT} align="end" trigger={<IconButton icon={MoreVertical} label={COPY.COMMON.EDIT} variant="secondary" />}
+              <Menu label={COPY.RECORD.MORE_ACTIONS} align="end" trigger={<IconButton icon={MoreVertical} label={COPY.RECORD.MORE_ACTIONS} variant="secondary" />}
                 items={[
                   ...(approvals.data?.hasProcess && !pending ? [{ label: COPY.APPROVAL.SUBMIT, onSelect: submitForApproval }] : []),
                   { label: COPY.COMMON.CHANGE_OWNER, onSelect: () => setModal("owner") },
@@ -198,7 +198,7 @@ export default function RecordPage() {
       <ApprovalBar pending={pending} onChanged={() => { reload(); bump(); }} />
       {meta.pathField && <PathBar meta={meta} record={record} busy={busy} onChange={(v) => patch({ [meta.pathField]: v })} onConvert={() => setModal("convert")} />}
 
-      <div className={ACTIVITY_OBJECTS.has(object) ? "" : "grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]"}>
+      <div className={ACTIVITY_OBJECTS.has(object) ? "" : "grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]"}>
         <Card><CardContent><Tabs variant="underline" tabs={tabs} value={tab} onChange={setTab} /></CardContent></Card>
         {!ACTIVITY_OBJECTS.has(object) && <ActivityPanel record={record} version={version} onChanged={bump} />}
       </div>

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Avatar, Button, CommandPalette, IconButton, Input, Menu, TopNav, useTheme, Tooltip } from "@kasumi/ui";
-import { Grip, LogOut, Mail, Moon, Search, Settings, Sun, Trash2 } from "lucide-react";
+import { Avatar, BottomBar, Button, CommandPalette, IconButton, Input, Menu, TopNav, useTheme, Tooltip } from "@kasumi/ui";
+import { Grip, Home, LayoutGrid, LogOut, Mail, Moon, Search, Settings, Sun, Trash2 } from "lucide-react";
 import { useSession } from "@/hooks.js";
 import { COPY } from "@/copy.js";
 import { BRAND } from "@/brand.js";
 import AppLauncher from "@/shell/AppLauncher.jsx";
 import NotificationBell from "@/shell/NotificationBell.jsx";
 import { tabsFor, isActive } from "@/shell/tabs.js";
+import { objectIcon } from "@/icons.js";
 
 export default function Shell() {
   const session = useSession();
@@ -84,9 +85,14 @@ export default function Shell() {
       </div>
       <TopNav fluid brand={appBrand} label={COPY.SHELL.NAV_LABEL} linkAs={Link} collapseBelow="lg"
         items={tabs.map((t) => ({ label: t.label, to: t.to, active: isActive(t, pathname) }))} />
-      <main className="mx-auto w-full max-w-[1600px] px-gutter py-6">
+      <main className="mx-auto w-full max-w-[1600px] px-gutter pb-24 pt-6 lg:pb-6">
         <Outlet />
       </main>
+      <BottomBar className="lg:hidden" label={COPY.SHELL.NAV_LABEL} navigation={[
+        { name: COPY.SHELL.PAGES["@home"], href: "/", icon: Home },
+        ...tabs.filter((t) => !t.key.startsWith("@")).slice(0, 3).map((t) => ({ name: t.label, href: t.to, icon: objectIcon(t.icon) })),
+        { name: COPY.SHELL.MORE, icon: LayoutGrid, onClick: () => setLauncher(true) },
+      ]} />
       <AppLauncher open={launcher} onClose={() => setLauncher(false)} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands}
         placeholder={COPY.SHELL.COMMANDS} emptyLabel={COPY.SHELL.COMMANDS_EMPTY} />

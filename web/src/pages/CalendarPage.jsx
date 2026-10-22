@@ -52,7 +52,7 @@ export default function CalendarPage() {
         {loading && <Spinner size="sm" />}
       </PageHeader>
       {error && <ErrorState message={error.message} onRetry={reload} retryLabel={COPY.COMMON.RETRY} />}
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <div className="grid min-w-[720px] grid-cols-7 overflow-hidden rounded-card border border-line bg-surface">
           {COPY.CALENDAR.WEEKDAYS.map((d) => <div key={d} className="border-b border-line px-2 py-1.5 text-caption text-fg-muted">{d}</div>)}
           {days.map((d) => {

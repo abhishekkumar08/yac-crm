@@ -43,6 +43,7 @@ export const COPY = {
   },
   SHELL: {
     APP_LAUNCHER: "App Launcher",
+    MORE: "More",
     APPS: "Apps",
     ALL_ITEMS: "All Items",
     SEARCH_PLACEHOLDER: "Search…",
@@ -166,6 +167,7 @@ export const COPY = {
     CLOSED: "Closed",
     CONVERT: "Convert",
     CREATE_QUOTE: "Create Quote",
+    MORE_ACTIONS: "Show more actions",
     NEW_CASE: "New Case",
     NEW_NOTE: "New Note",
     STAGE_HISTORY: "Stage History",
