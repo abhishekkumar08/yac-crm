@@ -42,7 +42,7 @@ test("a Chatter mention reaches the mentioned person's bell", async ({ page }) =
 test("submit a large deal and the manager approves it", async ({ page }) => {
   await signIn(page, "rep1@yac.local");
   await page.goto("/o/opportunity");
-  await page.getByRole("button", { name: "New" }).click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
   const form = page.getByRole("dialog", { name: "New Opportunity" });
   await form.getByLabel("Opportunity Name").fill("Mega Deal");
   await form.getByLabel("Close Date").fill("2026-12-15");

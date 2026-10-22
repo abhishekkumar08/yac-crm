@@ -2,6 +2,7 @@ import { newId, now, tx } from "./db.js";
 import { check } from "./expr.js";
 import { getObject, isAdmin } from "./metadata.js";
 import { getRecord, updateRecord, resolveNames, cachedCompile, ForbiddenError } from "./records.js";
+import { canEdit } from "./sharing.js";
 import { notify } from "./notifications.js";
 
 export class ApprovalError extends Error {}
@@ -80,6 +81,7 @@ function addHistory(db, requestId, action, actorId, comment) {
 
 export function submit(ctx, object, recordId, comment) {
   const record = getRecord(ctx, object, recordId);
+  if (!canEdit(ctx.db, ctx.user, record)) throw new ForbiddenError("You can't submit a record you can't edit.");
   if (pendingRow(ctx.db, recordId)) throw new ApprovalError("This record is already waiting for approval.");
   const process = listProcesses(ctx.db, object).find((p) => p.active && cachedCompile(p.criteria)(record, { today: ctx.today }));
   if (!process) throw new ApprovalError("No approval process applies to this record.");
@@ -130,7 +132,7 @@ export function recall(ctx, requestId, comment) {
 
 export function pendingFor(ctx) {
   const rows = ctx.db.prepare(`SELECT q.*, r.name AS record_name FROM approval_requests q JOIN records r ON r.id = q.record_id
-    WHERE q.status = 'pending' AND q.approver_id = ? ORDER BY q.submitted_at`).all(ctx.user.id);
+    WHERE q.status = 'pending' AND q.approver_id = ? AND r.deleted_at IS NULL ORDER BY q.submitted_at`).all(ctx.user.id);
   const names = resolveNames(ctx.db, rows.map((r) => r.submitted_by));
   return rows.map((r) => ({ ...requestFromRow(r), recordName: r.record_name, submittedByName: names.get(r.submitted_by) ?? null }));
 }
@@ -146,6 +148,13 @@ export function historyFor(ctx, object, recordId) {
     steps: steps.filter((s) => s.request_id === r.id).map((s) => ({ action: s.action, actorId: s.actor_id,
       actorName: names.get(s.actor_id) ?? null, comment: s.comment, at: s.at })),
   }));
+}
+
+export function clearPending(ctx, recordId) {
+  const row = pendingRow(ctx.db, recordId);
+  if (!row) return;
+  ctx.db.prepare("UPDATE approval_requests SET status = 'recalled', decided_at = ? WHERE id = ?").run(now(), row.id);
+  addHistory(ctx.db, row.id, "recalled", ctx.user.id, "Record deleted");
 }
 
 export function assertUnlocked(ctx, recordId) {

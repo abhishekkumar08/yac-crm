@@ -9,7 +9,7 @@ import { coerce, formatAutonumber, COMPUTED_TYPES } from "../shared/field-types.
 import { OPPORTUNITY_STAGES } from "./standard-objects.js";
 import { runAutomations } from "./automation.js";
 import { afterRecordSave } from "./feed.js";
-import { assertUnlocked } from "./approvals.js";
+import { assertUnlocked, clearPending } from "./approvals.js";
 
 export class ValidationError extends Error {
   constructor(errors) {
@@ -132,8 +132,16 @@ function displayName(db, meta, rec) {
 
 const CURRENCY_PARENT = { opportunity_line_item: "opportunity", quote: "opportunity", quote_line_item: "quote" };
 
+const CURRENCY_CHILDREN = { opportunity: ["opportunity_line_item", "opportunity"], quote: ["quote_line_item", "quote"] };
+
 function applyCurrency(ctx, object, rec, before) {
   if (!getSettings(ctx.db).multiCurrency) return;
+  const children = CURRENCY_CHILDREN[object];
+  if (before && children && before[CURRENCY_FIELD] && rec[CURRENCY_FIELD] !== before[CURRENCY_FIELD]
+    && ctx.db.prepare(`SELECT 1 FROM records WHERE object = ? AND deleted_at IS NULL AND json_extract(data, ?) = ? LIMIT 1`)
+      .get(children[0], `$.${children[1]}`, before.id)) {
+    throw new ValidationError({ [CURRENCY_FIELD]: "Remove the products before changing the currency." });
+  }
   const parentField = CURRENCY_PARENT[object];
   const parent = parentField && rec[parentField] ? liveRow(ctx.db, rec[parentField]) : null;
   if (parent) rec[CURRENCY_FIELD] = JSON.parse(parent.data)[CURRENCY_FIELD] ?? rec[CURRENCY_FIELD];
@@ -246,6 +254,7 @@ function prepare(ctx, meta, before, input, { system = false } = {}) {
 
   const data = {};
   for (const f of fields) if (rec[f.name] !== undefined) data[f.name] = rec[f.name];
+  if (rec[CURRENCY_FIELD] !== undefined && data[CURRENCY_FIELD] === undefined) data[CURRENCY_FIELD] = rec[CURRENCY_FIELD];
   return { rec, data };
 }
 
@@ -301,14 +310,14 @@ function refreshParents(ctx, child, before, after) {
       const parent = toRecord(parentRow);
       const value = aggregate(ctx, def, parent);
       if (value === undefined || same(parent[def.field], value)) continue;
-      updateRecord(ctx, def.parent, parentId, { [def.field]: value }, { system: true, skipAutomation: true });
+      updateRecord(ctx, def.parent, parentId, { [def.field]: value }, { system: true, skipAutomation: true, skipFeed: true });
     }
   }
 }
 
 function afterSave(ctx, meta, before, rec, opts) {
   writeHistory(ctx, meta, before, rec);
-  if (!opts.system) afterRecordSave(ctx, meta, before, rec);
+  if (!opts.skipFeed) afterRecordSave(ctx, meta, before, rec);
   refreshParents(ctx, meta.name, before, rec);
   if (!opts.skipAutomation && listAutomations(ctx.db, meta.name).some((r) => r.active)) {
     runAutomations(ctx, meta.name, before, readDecorated(ctx, meta, rec.id));
@@ -374,10 +383,14 @@ function softDelete(ctx, row, at, parentId, removed) {
   ctx.db.prepare("UPDATE records SET deleted_at = ?, deleted_by = ?, deleted_parent = ? WHERE id = ?")
     .run(at, ctx.user.id, parentId, row.id);
   removed.push(toRecord(row));
+  clearPending(ctx, row.id);
   for (const t of cascadeTargets(ctx.db, row.object)) {
     const kids = ctx.db.prepare(`SELECT * FROM records WHERE object = ? AND deleted_at IS NULL AND json_extract(data, ?) = ?`)
       .all(t.object, `$.${t.name}`, row.id);
-    for (const kid of kids) softDelete(ctx, kid, at, row.id, removed);
+    for (const kid of kids) {
+      assertUnlocked(ctx, kid.id);
+      softDelete(ctx, kid, at, row.id, removed);
+    }
   }
 }
 

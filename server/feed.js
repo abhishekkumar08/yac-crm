@@ -29,13 +29,18 @@ function follow(db, userId, recordId) {
   db.prepare("INSERT OR IGNORE INTO follows (user_id, record_id) VALUES (?, ?)").run(userId, recordId);
 }
 
-function mentionedUsers(db, text) {
+function userCanRead(db, userId, record) {
+  const u = db.prepare("SELECT id, role_id, profile FROM users WHERE id = ? AND active = 1").get(userId);
+  return Boolean(u) && canRead(db, { id: u.id, roleId: u.role_id, profile: u.profile }, record);
+}
+
+function mentionedUsers(db, text, record) {
   const ids = [...new Set([...text.matchAll(MENTION)].map((m) => m[2]))];
-  return ids.filter((id) => db.prepare("SELECT 1 FROM users WHERE id = ? AND active = 1").get(id));
+  return ids.filter((id) => userCanRead(db, id, record));
 }
 
 function recordMentions(ctx, itemId, text, record) {
-  for (const userId of mentionedUsers(ctx.db, text)) {
+  for (const userId of mentionedUsers(ctx.db, text, record)) {
     ctx.db.prepare("INSERT OR IGNORE INTO feed_mentions (item_id, user_id) VALUES (?, ?)").run(itemId, userId);
     if (userId !== ctx.user.id) {
       notify(ctx.db, userId, { type: "mention", title: `${userName(ctx.db, ctx.user.id)} mentioned you on ${record.name ?? ""}`,
@@ -71,7 +76,7 @@ export function comment(ctx, itemId, body) {
     ctx.db.prepare("INSERT INTO feed_comments (id, item_id, body, created_by, created_at) VALUES (?, ?, ?, ?, ?)")
       .run(newId("0D7"), itemId, text, ctx.user.id, now());
     recordMentions(ctx, itemId, text, record);
-    if (item.created_by !== ctx.user.id) {
+    if (item.created_by !== ctx.user.id && userCanRead(ctx.db, item.created_by, record)) {
       notify(ctx.db, item.created_by, { type: "comment", title: `${userName(ctx.db, ctx.user.id)} commented on your post`,
         body: text.replace(MENTION, "@$1").slice(0, 200), link: linkFor(item.object, item.record_id) });
     }

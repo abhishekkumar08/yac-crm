@@ -2,6 +2,7 @@ import { tx } from "./db.js";
 import { ymd, addDays } from "../shared/dates.js";
 import { createRecord, updateRecord, getRecord, listRecords, ValidationError } from "./records.js";
 import { getObject } from "./metadata.js";
+import { assertUnlocked } from "./approvals.js";
 
 const ADDRESS = ["street", "city", "state", "postal_code", "country"];
 const copy = (src, pairs) => Object.fromEntries(pairs.map(([to, from]) => [to, src[from]]).filter(([, v]) => v !== null && v !== undefined));
@@ -17,6 +18,7 @@ export function convertLead(ctx, leadId, {
   return tx(ctx.db, () => {
     const lead = getRecord(ctx, "lead", leadId);
     if (lead.is_converted) throw new ValidationError({ _record: "This lead is already converted." });
+    assertUnlocked(ctx, lead.id);
     const statusField = getObject(ctx.db, "lead").fields.find((f) => f.name === "status");
     if (!isConvertedStatus(statusField, convertedStatus)) throw new ValidationError({ status: "Choose a converted status." });
     const owner = ownerId ?? lead.ownerId;

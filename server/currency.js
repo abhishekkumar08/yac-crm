@@ -31,9 +31,10 @@ export function saveCurrencies(db, { multiCurrency, corporate, currencies = [] }
   }
   const corp = currencies.find((c) => c.isoCode === corporate);
   if (multiCurrency && (!corp || !corp.active)) throw new CurrencyError("The corporate currency must be active.");
+  const base = corp ? Number(corp.rate) : 1;
   const upsert = db.prepare(`INSERT INTO currencies (iso_code, name, rate, active) VALUES (?, ?, ?, ?)
     ON CONFLICT (iso_code) DO UPDATE SET name = excluded.name, rate = excluded.rate, active = excluded.active`);
-  for (const c of currencies) upsert.run(c.isoCode, c.name || c.isoCode, c.isoCode === corporate ? 1 : Number(c.rate), c.active ? 1 : 0);
+  for (const c of currencies) upsert.run(c.isoCode, c.name || c.isoCode, c.isoCode === corporate ? 1 : Number(c.rate) / base, c.active ? 1 : 0);
   setSetting(db, "currency", { multiCurrency: Boolean(multiCurrency), corporate: corporate || DEFAULTS.corporate });
   return { ...getSettings(db), currencies: listCurrencies(db) };
 }

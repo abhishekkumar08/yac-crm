@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join, basename } from "node:path";
-import { newId, now } from "./db.js";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join, basename, resolve } from "node:path";
+import { newId, now, tx } from "./db.js";
 import { canEdit } from "./sharing.js";
 import { getRecord, ForbiddenError, NotFoundError } from "./records.js";
 
@@ -11,12 +11,14 @@ const MAX_NAME = 200;
 let filesDir = null;
 
 export function setFilesDir(dir) {
-  filesDir = dir;
+  filesDir = resolve(dir);
   mkdirSync(dir, { recursive: true });
 }
 
 const printable = (s) => [...s].filter((ch) => ch.charCodeAt(0) >= 32).join("");
-const safeName = (name) => printable(basename(String(name ?? "").replace(/\\/g, "/"))).slice(0, MAX_NAME) || "file";
+const MIME = /^[\w.+-]+\/[\w.+-]+$/;
+const safeName = (name) => [...printable(basename(String(name ?? "").toWellFormed().replace(/\\/g, "/")))].slice(0, MAX_NAME).join("") || "file";
+const safeType = (type) => (MIME.test(String(type ?? "")) ? String(type).slice(0, 100) : "application/octet-stream");
 
 const fromRow = (r) => ({ id: r.id, recordId: r.record_id, object: r.object, name: r.name, type: r.type, size: r.size,
   ownerId: r.owner_id, ownerName: r.owner_name ?? null, createdAt: r.created_at });
@@ -28,9 +30,11 @@ export function addFile(ctx, object, recordId, { name, type, data }) {
   if (!bytes.length) throw new FileError("The file is empty.");
   if (bytes.length > MAX_BYTES) throw new FileError("Files can be up to 10 MB.");
   const id = newId("069");
-  writeFileSync(join(filesDir, id), bytes);
-  ctx.db.prepare(`INSERT INTO files (id, record_id, object, name, type, size, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(id, recordId, object, safeName(name), String(type || "application/octet-stream").slice(0, 100), bytes.length, ctx.user.id, now());
+  tx(ctx.db, () => {
+    ctx.db.prepare(`INSERT INTO files (id, record_id, object, name, type, size, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, recordId, object, safeName(name), safeType(type), bytes.length, ctx.user.id, now());
+    writeFileSync(join(filesDir, id), bytes);
+  });
   return fromRow(ctx.db.prepare("SELECT * FROM files WHERE id = ?").get(id));
 }
 
@@ -49,7 +53,9 @@ function liveFile(ctx, id) {
 export function readFile(ctx, id) {
   const row = liveFile(ctx, id);
   getRecord(ctx, row.object, row.record_id);
-  return { file: fromRow(row), path: join(filesDir, row.id) };
+  const path = join(filesDir, row.id);
+  if (!existsSync(path)) throw new NotFoundError("File not found on disk.");
+  return { file: fromRow(row), path };
 }
 
 export function deleteFile(ctx, id) {

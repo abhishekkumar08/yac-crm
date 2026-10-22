@@ -127,9 +127,10 @@ export async function sendEmail(ctx, { object, recordId, to, cc, bcc, subject, b
     .run(id, recordId, object, from, JSON.stringify(toList), JSON.stringify(ccList), JSON.stringify(bccList), finalSubject,
       finalBody, result.status, result.transport, result.error, ctx.user.id, now());
   if (result.status === "Sent") {
-    const link = PEOPLE.has(object) ? { who: recordId } : { what: recordId, ...(record.contact ? { who: record.contact } : {}) };
+    const contact = record.contact ? liveRecord(ctx.db, record.contact) : null;
+    const link = PEOPLE.has(object) ? { who: recordId } : { what: recordId, ...(contact ? { who: contact.id } : {}) };
     createRecord(ctx, "task", { subject: `Email: ${finalSubject}`.slice(0, 255), type: "Email", status: "Completed",
-      due_date: ymd(new Date()), description: finalBody, ...link }, { skipAutomation: true });
+      due_date: ymd(new Date()), description: finalBody, ...link }, { system: true, skipAutomation: true });
   }
   return messageFromRow(ctx.db.prepare("SELECT * FROM email_messages WHERE id = ?").get(id));
 }

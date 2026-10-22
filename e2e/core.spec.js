@@ -22,7 +22,7 @@ async function signIn(page, email) {
 test("lead to closed-won opportunity, then it shows in a report", async ({ page }) => {
   await signIn(page, "rep1@yac.local");
   await page.goto("/o/lead");
-  await page.getByRole("button", { name: "New" }).click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Last Name").fill("Lovelace");
   await dialog.getByLabel("Company").fill("Analytical Engines");
@@ -65,7 +65,7 @@ test("admin adds a custom field and sees it on the form", async ({ page }) => {
   await expect(page.getByRole("cell", { name: "customer_tier__c" })).toBeVisible();
 
   await page.goto("/o/account");
-  await page.getByRole("button", { name: "New" }).click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
   const form = page.getByRole("dialog", { name: "New Account" });
   await form.getByLabel("Account Name").fill("Tiered Co");
   await form.getByLabel("Customer Tier").selectOption("Gold");
