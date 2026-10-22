@@ -1,9 +1,11 @@
 # YAC CRM
 
-A YAC product (working name — the real name comes from YAC HQ). A CRM that works the way the big
-enterprise CRMs do: accounts, contacts, leads, opportunities with a pipeline board, products and quotes,
-campaigns, cases, tasks and events, reports and dashboards, and a Setup area where admins add their own
-objects, fields, rules and automation. UI is the shared Kasumi design system. Everything runs locally.
+A YAC product (working name — the real name comes from YAC HQ). A CRM that works the way Salesforce Sales and
+Service do: accounts, contacts, leads, opportunities with a pipeline board, products, price books and quotes, campaigns,
+cases, tasks and events, Chatter (posts, mentions, follows, notifications), approval processes, email with templates,
+multiple currencies, files on records, reports, dashboards and forecasts, and a Setup area for objects, fields, layouts,
+rules, automation, users, roles and sharing. Works on phones too. UI is the shared Kasumi design system; behaviour
+matches Salesforce, the look does not copy it. Everything runs locally.
 
 ## Run it
 
@@ -50,9 +52,18 @@ npm run build        # web build into dist/, served by the API when present
 `docs/research/salesforce-observation.md`: what was observed (behaviour and structure only) from a Salesforce
 Developer Edition org with the REA tool, and which gaps were closed.
 
+## Email
+
+Email goes to a local outbox (user menu → Email Outbox) until an admin turns on SMTP in Setup → Deliverability.
+The SMTP password is never stored: start the server with it in the environment.
+
+```bash
+CRM_SMTP_PASSWORD='app-password' npm start
+```
+
 ## Not done yet
 
-- Real email sending / inbox sync (emails are logged as activities only), approvals, a social feed,
-  mobile app, multi-currency, territories.
-- Reports aggregate up to 2,000 rows in memory; large datasets would need SQL grouping.
 - Product name, logo and palette — pending YAC HQ.
+- Native iOS/Android apps (the web app works on phones and can be installed from the browser).
+- AI features, approval queues and multi-step approval chains, inbox sync, dated exchange rates.
+- Reports aggregate up to 2,000 rows in memory; large datasets would need SQL grouping.
