@@ -1,6 +1,6 @@
 import {
-  BarChart3, Book, BookOpen, Box, Briefcase, Building2, Calendar, CheckSquare, Contact, Crown, FileText, Gauge,
-  Home, LayoutDashboard, List, Megaphone, Package, Shapes, StickyNote, Tag, TrendingUp, UserPlus, Users,
+  Book, BookOpen, Box, Briefcase, Building2, Calendar, CheckSquare, Contact, Crown, FileText, List, Megaphone,
+  Package, Shapes, StickyNote, Tag, UserPlus, Users,
 } from "lucide-react";
 
 const ICONS = {
@@ -10,8 +10,3 @@ const ICONS = {
 };
 
 export const objectIcon = (name) => ICONS[name] ?? Book;
-
-export const PAGE_ICONS = {
-  "@home": Home, "@calendar": Calendar, "@reports": BarChart3, "@dashboards": LayoutDashboard, "@forecasts": TrendingUp,
-  "@setup": Gauge,
-};

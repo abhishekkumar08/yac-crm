@@ -1,12 +1,10 @@
 import { getObject, FILTER_OPS } from "./metadata.js";
 import { visibilityClause } from "./sharing.js";
 import { displayType, NUMERIC_TYPES } from "../shared/field-types.js";
+import { ymd, addDays } from "../shared/dates.js";
 
 export class QueryError extends Error {}
 
-const pad = (n) => String(n).padStart(2, "0");
-const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const monthRange = (y, m) => ({ from: ymd(new Date(y, m, 1)), to: ymd(new Date(y, m + 1, 0)) });
 
 export function resolveDateLiteral(value, today = new Date()) {
@@ -144,7 +142,7 @@ export function buildQuery(db, user, {
   const whereSql = where.join(" AND ");
   return {
     sql: `SELECT r.* FROM records r WHERE ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`,
-    params: [...params, ...orderParams, Math.min(Number(limit) || 50, 2000), Number(offset) || 0],
+    params: [...params, ...orderParams, limit === null ? -1 : Math.min(Number(limit) || 50, 2000), Number(offset) || 0],
     countSql: `SELECT count(*) AS n FROM records r WHERE ${whereSql}`,
     countParams: params,
   };

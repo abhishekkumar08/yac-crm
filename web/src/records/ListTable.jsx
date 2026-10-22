@@ -5,7 +5,7 @@ import { COPY } from "@/copy.js";
 import { displayType } from "@/format.js";
 import InlineCell from "@/records/InlineCell.jsx";
 
-const NUMERIC = new Set(["number", "currency", "percent"]);
+import { NUMERIC_TYPES as NUMERIC } from "@shared/field-types.js";
 
 export default function ListTable({ meta, records, columns, sort, onSort, selected, onSelect, onRowSaved, onEdit, onDelete, onOwner }) {
   const byName = new Map(meta.fields.map((f) => [f.name, f]));

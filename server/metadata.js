@@ -8,11 +8,11 @@ export { APPS };
 export class MetadataError extends Error {}
 
 export const SYSTEM_FIELDS = [
-  { name: "owner", label: "Owner", type: "lookup", referenceTo: "user", column: "owner_id" },
-  { name: "created_by", label: "Created By", type: "lookup", referenceTo: "user", column: "created_by" },
-  { name: "created_at", label: "Created Date", type: "datetime", column: "created_at" },
-  { name: "updated_by", label: "Last Modified By", type: "lookup", referenceTo: "user", column: "updated_by" },
-  { name: "updated_at", label: "Last Modified Date", type: "datetime", column: "updated_at" },
+  { name: "owner", label: "Owner", type: "lookup", referenceTo: "user", column: "owner_id", key: "ownerId" },
+  { name: "created_by", label: "Created By", type: "lookup", referenceTo: "user", column: "created_by", key: "createdBy" },
+  { name: "created_at", label: "Created Date", type: "datetime", column: "created_at", key: "createdAt" },
+  { name: "updated_by", label: "Last Modified By", type: "lookup", referenceTo: "user", column: "updated_by", key: "updatedBy" },
+  { name: "updated_at", label: "Last Modified Date", type: "datetime", column: "updated_at", key: "updatedAt" },
 ].map((f) => ({ ...f, system: true, readonly: true, required: false, custom: false }));
 
 const RESERVED = new Set(["id", "object", "data", "owner_id", "deleted_at", "deleted_by", "record_type",
@@ -326,7 +326,8 @@ export function getListView(db, id) {
   return viewFromRow(row);
 }
 
-const canManage = (user, ownerId) => user.profile === "admin" || (ownerId && ownerId === user.id);
+export const isAdmin = (user) => user.profile === "admin";
+export const canManage = (user, ownerId) => isAdmin(user) || (Boolean(ownerId) && ownerId === user.id);
 
 export function createListView(db, user, view) {
   getObject(db, view.object);

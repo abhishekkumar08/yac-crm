@@ -1,6 +1,8 @@
+import { COPY } from "@/copy.js";
+
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.error ?? "Request failed.");
+    super(body?.error ?? COPY.COMMON.ERROR);
     this.status = status;
     this.fields = body?.fields ?? null;
   }

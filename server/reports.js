@@ -1,7 +1,7 @@
 import { newId, now } from "./db.js";
-import { getObject, listObjects } from "./metadata.js";
+import { getObject, listObjects, canManage } from "./metadata.js";
 import { listRecords } from "./records.js";
-import { displayType, NUMERIC_TYPES } from "../shared/field-types.js";
+import { displayType, NUMERIC_TYPES, aggKey } from "../shared/field-types.js";
 
 export class ReportError extends Error {}
 
@@ -31,8 +31,6 @@ function validate(db, def) {
   return { meta, byName };
 }
 
-const aggKey = (a) => (a.fn === "count" ? "count" : `${a.fn}:${a.field}`);
-
 function summarize(records, aggregates) {
   const values = { count: records.length };
   for (const a of aggregates) {
@@ -48,7 +46,7 @@ function summarize(records, aggregates) {
 }
 
 function groupKey(field, rec) {
-  const raw = field.system ? rec[{ owner: "ownerId", created_by: "createdBy", updated_by: "updatedBy" }[field.name]] ?? rec[{ created_at: "createdAt", updated_at: "updatedAt" }[field.name]] : rec[field.name];
+  const raw = rec[field.key ?? field.name];
   if (raw === null || raw === undefined || raw === "") return { key: "", label: BLANK };
   const type = displayType(field);
   if (type === "lookup") return { key: raw, label: rec.$names?.[field.name] ?? raw };
@@ -99,7 +97,7 @@ export function runReport(ctx, def) {
 export function forecast(ctx, { year }) {
   const { records } = listRecords(ctx, "opportunity", {
     filters: [{ field: "close_date", op: "gte", value: `${year}-01-01` }, { field: "close_date", op: "lte", value: `${year}-12-31` }],
-    limit: 100000,
+    limit: null,
   });
   const rows = new Map();
   for (const o of records) {
@@ -117,8 +115,6 @@ export function forecast(ctx, { year }) {
   }
   return [...rows.values()].sort((a, b) => a.quarter - b.quarter || a.ownerName.localeCompare(b.ownerName));
 }
-
-const canManage = (user, ownerId) => user.profile === "admin" || ownerId === user.id;
 
 const reportFromRow = (r) => r && ({ id: r.id, name: r.name, description: r.description, ownerId: r.owner_id,
   ownerName: r.owner_name, def: JSON.parse(r.def), createdAt: r.created_at, updatedAt: r.updated_at });

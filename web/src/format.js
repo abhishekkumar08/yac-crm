@@ -1,4 +1,8 @@
 import { BRAND } from "@/brand.js";
+import { COPY } from "@/copy.js";
+import { displayType } from "@shared/field-types.js";
+
+export { pad, ymd } from "@shared/dates.js";
 
 const money = new Intl.NumberFormat(BRAND.LOCALE, { style: "currency", currency: BRAND.CURRENCY, maximumFractionDigits: 2 });
 const moneyShort = new Intl.NumberFormat(BRAND.LOCALE, { style: "currency", currency: BRAND.CURRENCY, notation: "compact", maximumFractionDigits: 1 });
@@ -14,9 +18,7 @@ export const formatDate = (s) => (s ? dateFmt.format(new Date(`${String(s).slice
 export const formatDateTime = (s) => (s ? dateTimeFmt.format(new Date(s)) : "");
 export const formatTime = (s) => (s ? timeFmt.format(new Date(s)) : "");
 
-export function displayType(field) {
-  return field.type === "formula" || field.type === "rollup" ? field.returnType || "number" : field.type;
-}
+export { displayType };
 
 export function formatPlain(field, value, names = {}) {
   if (value === null || value === undefined || value === "") return "";
@@ -26,17 +28,11 @@ export function formatPlain(field, value, names = {}) {
     case "number": return formatNumber(value);
     case "date": return formatDate(value);
     case "datetime": return formatDateTime(value);
-    case "checkbox": return value ? "Yes" : "No";
+    case "checkbox": return value ? COPY.COMMON.YES : COPY.COMMON.NO;
     case "multipicklist": return Array.isArray(value) ? value.join("; ") : String(value);
     case "lookup": return names[field.name] ?? value;
     default: return String(value);
   }
 }
 
-export const pad = (n) => String(n).padStart(2, "0");
-export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-export function fieldValueOf(record, field) {
-  const system = { owner: "ownerId", created_by: "createdBy", updated_by: "updatedBy", created_at: "createdAt", updated_at: "updatedAt" };
-  return field.system ? record[system[field.name]] : record[field.name];
-}
+export const fieldValueOf = (record, field) => record[field.key ?? field.name];

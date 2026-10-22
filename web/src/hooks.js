@@ -30,7 +30,7 @@ export function invalidateMeta() {
 }
 
 export function useObjectMeta(name) {
-  const [state, setState] = useState(() => ({ meta: metaCache.get(name) ?? null, error: null }));
+  const [state, setState] = useState(() => ({ name, meta: metaCache.get(name) ?? null, error: null }));
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const bump = () => setTick((t) => t + 1);
@@ -41,15 +41,15 @@ export function useObjectMeta(name) {
     if (!name) return undefined;
     let live = true;
     if (metaCache.has(name)) {
-      setState({ meta: metaCache.get(name), error: null });
+      setState({ name, meta: metaCache.get(name), error: null });
       return undefined;
     }
-    setState({ meta: null, error: null });
+    setState((s) => (s.name === name ? s : { name, meta: null, error: null }));
     api(`/meta/objects/${name}`).then(
-      (meta) => { metaCache.set(name, meta); if (live) setState({ meta, error: null }); },
-      (error) => live && setState({ meta: null, error }),
+      (meta) => { metaCache.set(name, meta); if (live) setState({ name, meta, error: null }); },
+      (error) => live && setState({ name, meta: null, error }),
     );
     return () => { live = false; };
   }, [name, tick]);
-  return state;
+  return state.name === name ? state : { meta: null, error: null };
 }

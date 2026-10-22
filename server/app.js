@@ -1,7 +1,8 @@
 import express from "express";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { now } from "./db.js";
+import { now, tx } from "./db.js";
+import { canRead } from "./sharing.js";
 import { check } from "./expr.js";
 import * as meta from "./metadata.js";
 import * as records from "./records.js";
@@ -71,16 +72,10 @@ function home(ctx) {
     scope: "mine", limit: 2000,
     filters: [{ field: "close_date", op: "gte", value: quarter.from }, { field: "close_date", op: "lte", value: quarter.to }],
   }).records;
-  const recentRows = ctx.db.prepare(`SELECT r.id, r.object FROM recent_items ri JOIN records r ON r.id = ri.record_id
-    WHERE ri.user_id = ? AND r.deleted_at IS NULL ORDER BY ri.at DESC LIMIT 10`).all(ctx.user.id);
-  const recent = recentRows.flatMap((r) => {
-    try {
-      const rec = records.getRecord(ctx, r.object, r.id);
-      return [{ id: rec.id, object: rec.object, name: rec.name }];
-    } catch {
-      return [];
-    }
-  });
+  const recent = ctx.db.prepare(`SELECT r.id, r.object, r.name, r.owner_id FROM recent_items ri JOIN records r ON r.id = ri.record_id
+    WHERE ri.user_id = ? AND r.deleted_at IS NULL ORDER BY ri.at DESC LIMIT 10`).all(ctx.user.id)
+    .filter((r) => canRead(ctx.db, ctx.user, { object: r.object, ownerId: r.owner_id }))
+    .map(({ id, object, name }) => ({ id, object, name }));
   const sum = (list) => list.reduce((s, o) => s + Number(o.amount ?? 0), 0);
   return {
     tasks, events, recent,
@@ -93,11 +88,16 @@ function home(ctx) {
   };
 }
 
+const LOOKUP_LIMIT = 8;
+
 function lookupSearch(ctx, targets, q) {
-  const objects = targets === "*" ? reports.globalSearch(ctx, q || "a", { limit: 4 }).map((g) => g.object)
-    : String(targets).split(",");
-  return objects.flatMap((object) => records.listRecords(ctx, object, { search: q, limit: 8, sort: { field: "updated_at", dir: "desc" } })
-    .records.map((r) => ({ id: r.id, name: r.name, object, label: meta.getObject(ctx.db, object).label })));
+  const asOption = (label) => (r) => ({ id: r.id, name: r.name, object: r.object, label });
+  if (targets === "*") {
+    return reports.globalSearch(ctx, q, { limit: LOOKUP_LIMIT }).flatMap((g) => g.records.map(asOption(g.label)));
+  }
+  const labels = new Map(meta.listObjects(ctx.db).map((o) => [o.name, o.label]));
+  return String(targets).split(",").flatMap((object) => records.listRecords(ctx, object,
+    { search: q, limit: LOOKUP_LIMIT, sort: { field: "updated_at", dir: "desc" } }).records.map(asOption(labels.get(object))));
 }
 
 export function createApp(db) {
@@ -178,17 +178,16 @@ export function createApp(db) {
   api.post("/records/:object/mass", wrap((req) => {
     const { ids = [], action, ownerId } = req.body ?? {};
     const out = { ok: [], failed: [] };
-    for (const id of ids) {
+    if (!["delete", "owner"].includes(action)) throw new QueryError("Unknown mass action.");
+    tx(db, () => ids.forEach((id) => {
       try {
         if (action === "delete") records.deleteRecord(req.ctx, req.params.object, id);
-        else if (action === "owner") records.updateRecord(req.ctx, req.params.object, id, { ownerId });
-        else throw new QueryError("Unknown mass action.");
+        else records.updateRecord(req.ctx, req.params.object, id, { ownerId });
         out.ok.push(id);
       } catch (err) {
-        if (err instanceof QueryError) throw err;
         out.failed.push({ id, error: err.message });
       }
-    }
+    }));
     return out;
   }));
   api.get("/records/:object/:id", wrap((req) => {
@@ -233,7 +232,7 @@ export function createApp(db) {
   api.post("/import/:object", wrap((req) => importCsv(req.ctx, req.params.object, req.body?.csv ?? "")));
   api.get("/export/:object", wrap((req, res) => {
     const q = listQuery(db, req.ctx.user, req.params.object, req.query);
-    const csv = exportCsv(req.ctx, req.params.object, { ...q, limit: undefined, offset: undefined });
+    const csv = exportCsv(req.ctx, req.params.object, q);
     res.type("text/csv").attachment(`${req.params.object}.csv`).send(csv);
   }));
 

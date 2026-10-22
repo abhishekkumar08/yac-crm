@@ -87,3 +87,13 @@ test("field-name injection is rejected", () => {
   assert.throws(() => ids(setup(), { sort: { field: "amount; DROP TABLE records", dir: "asc" } }), QueryError);
   assert.throws(() => ids(setup(), { sort: { field: "amount", dir: "asc; DROP" } }), QueryError);
 });
+
+test("limit null returns every row, past the page cap", () => {
+  const env = freshDb();
+  const insertMany = env.db.prepare(`INSERT INTO records (id, object, name, owner_id, data, created_at, updated_at) VALUES (?, 'opportunity', ?, ?, '{}', ?, ?)`);
+  for (let i = 0; i < 2005; i++) insertMany.run(`006bulk${String(i).padStart(8, "0")}`, `O${i}`, env.admin.id, now(), now());
+  const q = buildQuery(env.db, env.admin, { object: "opportunity", limit: null });
+  assert.equal(env.db.prepare(q.sql).all(...q.params).length, 2005);
+  const paged = buildQuery(env.db, env.admin, { object: "opportunity", limit: 5000 });
+  assert.equal(env.db.prepare(paged.sql).all(...paged.params).length, 2000);
+});

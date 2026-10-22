@@ -1,3 +1,4 @@
+import { tx } from "./db.js";
 import { getObject } from "./metadata.js";
 import { createRecord, listRecords, ValidationError } from "./records.js";
 
@@ -36,13 +37,17 @@ export function toCsv(rows) {
   }).join(",")).join("\r\n") + "\r\n";
 }
 
-function lookupByName(ctx, field, value) {
+function lookupByName(ctx, field, value, cache) {
   if (/^[0-9a-zA-Z]{15}$/.test(value)) return value;
   const target = String(field.referenceTo).split(",")[0];
   if (target === "*") return value;
-  const hit = ctx.db.prepare(`SELECT id FROM records WHERE object = ? AND deleted_at IS NULL AND lower(name) = lower(?) LIMIT 1`)
-    .get(target, value);
-  return hit?.id ?? value;
+  const key = `${target}:${value.toLowerCase()}`;
+  if (!cache.has(key)) {
+    const hit = ctx.db.prepare(`SELECT id FROM records WHERE object = ? AND deleted_at IS NULL AND lower(name) = lower(?) LIMIT 1`)
+      .get(target, value);
+    cache.set(key, hit?.id ?? value);
+  }
+  return cache.get(key);
 }
 
 export function importCsv(ctx, object, text) {
@@ -57,12 +62,13 @@ export function importCsv(ctx, object, text) {
   });
   if (!mapping.some(Boolean)) throw new CsvError("No columns match this object's fields.");
   const result = { created: 0, errors: [], skippedColumns: header.filter((_, i) => !mapping[i]) };
-  body.forEach((cells, i) => {
+  const cache = new Map();
+  tx(ctx.db, () => body.forEach((cells, i) => {
     const values = {};
     mapping.forEach((f, col) => {
       const v = (cells[col] ?? "").trim();
       if (!f || v === "") return;
-      values[f.name] = f.type === "lookup" ? lookupByName(ctx, f, v) : v;
+      values[f.name] = f.type === "lookup" ? lookupByName(ctx, f, v, cache) : v;
     });
     try {
       createRecord(ctx, object, values);
@@ -71,7 +77,7 @@ export function importCsv(ctx, object, text) {
       if (!(err instanceof ValidationError)) throw err;
       result.errors.push({ row: i + 2, errors: err.errors });
     }
-  });
+  }));
   return result;
 }
 
@@ -79,11 +85,10 @@ export function exportCsv(ctx, object, { columns, ...query } = {}) {
   const meta = getObject(ctx.db, object);
   const byName = new Map(meta.fields.map((f) => [f.name, f]));
   const cols = (columns?.length ? columns : meta.fields.filter((f) => !f.system).map((f) => f.name)).filter((c) => byName.has(c));
-  const { records } = listRecords(ctx, object, { ...query, limit: 100000 });
+  const { records } = listRecords(ctx, object, { ...query, limit: null, offset: 0 });
   const value = (rec, f) => {
     if (f.type === "lookup") return rec.$names?.[f.name] ?? rec[f.name] ?? "";
-    if (f.system) return rec[{ created_at: "createdAt", updated_at: "updatedAt" }[f.name]] ?? "";
-    const v = rec[f.name];
+    const v = rec[f.key ?? f.name];
     return Array.isArray(v) ? v.join(";") : v;
   };
   return toCsv([cols.map((c) => byName.get(c).label), ...records.map((r) => cols.map((c) => value(r, byName.get(c))))]);

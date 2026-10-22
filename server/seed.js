@@ -1,4 +1,5 @@
 import { tx, now } from "./db.js";
+import { ymd, addDays } from "../shared/dates.js";
 import { hashPassword } from "./auth.js";
 import { seedMetadata, createAutomation } from "./metadata.js";
 import { createRecord, updateRecord } from "./records.js";
@@ -68,11 +69,7 @@ function seedRecords(db, today) {
   const rand = rng(42);
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const between = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
-  const pad = (n) => String(n).padStart(2, "0");
-  const day = (offset) => {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  };
+  const day = (offset) => ymd(addDays(today, offset));
   const at = (offset, hour, minute = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset, hour, minute).toISOString();
   const userCtx = (id) => ({ db, user: { id, profile: id === USERS[0][0] ? "admin" : "standard", roleId: USERS.find((u) => u[0] === id)[3] } });
   const admin = userCtx(USERS[0][0]);

@@ -70,7 +70,7 @@ export default function RecordPage() {
     setBusy(true);
     api(`/records/${object}/${id}`, { method: "PATCH", body }).then(
       (rec) => { setBusy(false); saved(rec); notify(COPY.RECORD.SAVED(meta.label), "success"); },
-      (err) => { setBusy(false); notify(err.fields ? Object.values(err.fields)[0] : err.message, "error"); },
+      (err) => { setBusy(false); notify(err.message, "error"); },
     );
   };
 

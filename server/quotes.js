@@ -1,8 +1,7 @@
 import { tx } from "./db.js";
+import { ymd, addDays } from "../shared/dates.js";
 import { createRecord, getRecord, listRecords } from "./records.js";
 
-const pad = (n) => String(n).padStart(2, "0");
-const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 export function createQuote(ctx, opportunityId, { name } = {}) {
   const today = ctx.today ?? new Date();
@@ -10,7 +9,7 @@ export function createQuote(ctx, opportunityId, { name } = {}) {
     const opp = getRecord(ctx, "opportunity", opportunityId);
     const quote = createRecord(ctx, "quote", {
       name: name || `${opp.name} Quote`, opportunity: opp.id, account: opp.account, contact: opp.contact,
-      status: "Draft", expiration_date: ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30)),
+      status: "Draft", expiration_date: ymd(addDays(today, 30)),
     });
     const items = listRecords(ctx, "opportunity_line_item",
       { filters: [{ field: "opportunity", op: "eq", value: opp.id }], limit: 2000, sort: { field: "created_at", dir: "asc" } });

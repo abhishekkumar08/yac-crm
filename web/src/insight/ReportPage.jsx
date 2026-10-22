@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Alert, BackLink, Button, Card, CardContent, Disclosure, ErrorState, IconButton, Input, LoadingCard, PageHeader, Select,
@@ -15,7 +15,7 @@ import ColumnPicker from "@/records/ColumnPicker.jsx";
 import ReportChart from "@/insight/ReportChart.jsx";
 import ReportTable from "@/insight/ReportTable.jsx";
 
-const NUMERIC = new Set(["number", "currency", "percent"]);
+import { NUMERIC_TYPES as NUMERIC } from "@shared/field-types.js";
 const NEW_DEF = { object: "opportunity", filters: [], scope: "all", columns: ["name", "amount", "close_date"], groupBy: [], aggregates: [{ fn: "count" }], chart: "" };
 
 function Builder({ def, setDef, meta, objects }) {
@@ -98,12 +98,13 @@ export default function ReportPage() {
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
   const { meta } = useObjectMeta(report?.def.object);
+  const loadedDef = useRef(null);
 
   useEffect(() => {
     if (isNew) return undefined;
     let live = true;
     api(`/reports/${id}`).then(
-      (r) => { if (live) { setReport(r); setResult(r.result); } },
+      (r) => { if (live) { loadedDef.current = r.def; setReport(r); setResult(r.result); } },
       (err) => live && setLoadError(err),
     );
     return () => { live = false; };
@@ -111,7 +112,7 @@ export default function ReportPage() {
 
   const def = report?.def;
   useEffect(() => {
-    if (!def) return undefined;
+    if (!def || def === loadedDef.current) return undefined;
     let live = true;
     const t = setTimeout(() => {
       setRunning(true);

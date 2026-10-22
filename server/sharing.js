@@ -1,4 +1,4 @@
-import { getObject } from "./metadata.js";
+import { isAdmin } from "./metadata.js";
 
 export function subordinateUserIds(db, user) {
   const rows = db.prepare(`
@@ -10,8 +10,7 @@ export function subordinateUserIds(db, user) {
   return [user.id, ...rows.map((r) => r.id)];
 }
 
-const sharingOf = (db, object) => getObject(db, object).sharing;
-const isAdmin = (user) => user.profile === "admin";
+const sharingOf = (db, object) => db.prepare("SELECT sharing FROM objects WHERE name = ?").get(object)?.sharing;
 
 export function visibilityClause(db, user, object, alias = "r") {
   if (isAdmin(user) || sharingOf(db, object) !== "private") return { sql: "", params: [] };

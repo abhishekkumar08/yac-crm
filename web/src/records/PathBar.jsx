@@ -16,7 +16,7 @@ export default function PathBar({ meta, record, onChange, onConvert, busy }) {
   const currentStep = closedValues.includes(value) ? "__closed__" : value;
   const currentIndex = steps.indexOf(currentStep);
   const target = selected ?? (currentIndex >= 0 && currentIndex < steps.length - 1 ? steps[currentIndex + 1] : null);
-  const label = (s) => (s === "__closed__" ? (closedValues.includes(value) ? value : "Closed") : s);
+  const label = (s) => (s === "__closed__" ? (closedValues.includes(value) ? value : COPY.RECORD.CLOSED) : s);
 
   const commit = () => {
     if (!target) return;

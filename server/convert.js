@@ -1,9 +1,7 @@
 import { tx } from "./db.js";
+import { ymd, addDays } from "../shared/dates.js";
 import { createRecord, updateRecord, getRecord, listRecords, ValidationError } from "./records.js";
 
-const pad = (n) => String(n).padStart(2, "0");
-const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const daysFrom = (today, n) => ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + n));
 const ADDRESS = ["street", "city", "state", "postal_code", "country"];
 const copy = (src, pairs) => Object.fromEntries(pairs.map(([to, from]) => [to, src[from]]).filter(([, v]) => v !== null && v !== undefined));
 
@@ -39,7 +37,7 @@ export function convertLead(ctx, leadId, {
     const opportunity = createOpportunity
       ? createRecord(ctx, "opportunity", {
         name: opportunityName || `${account.name}-`, account: account.id, contact: contact.id, ownerId: owner,
-        close_date: daysFrom(today, 30), stage: "Prospecting", ...copy(lead, [["lead_source", "lead_source"]]),
+        close_date: ymd(addDays(today, 30)), stage: "Prospecting", ...copy(lead, [["lead_source", "lead_source"]]),
       })
       : null;
 

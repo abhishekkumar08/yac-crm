@@ -1,6 +1,6 @@
 import { tx, newId, now } from "./db.js";
 import { compile } from "./expr.js";
-import { getObject, objectForId } from "./metadata.js";
+import { getObject, objectForId, listAutomations, isAdmin, SYSTEM_FIELDS } from "./metadata.js";
 import { canRead, canEdit } from "./sharing.js";
 import { buildQuery } from "./query.js";
 import { coerce, formatAutonumber, COMPUTED_TYPES } from "../shared/field-types.js";
@@ -17,7 +17,7 @@ export class ForbiddenError extends Error {}
 export class NotFoundError extends Error {}
 
 const SYSTEM_KEYS = new Set(["id", "object", "ownerId", "createdAt", "createdBy", "updatedAt", "updatedBy", "deletedAt"]);
-const USER_FIELDS = { owner: "ownerId", created_by: "createdBy", updated_by: "updatedBy" };
+const USER_FIELDS = Object.fromEntries(SYSTEM_FIELDS.filter((f) => f.type === "lookup").map((f) => [f.name, f.key]));
 const CHUNK = 500;
 
 const DERIVED_ROLLUPS = [
@@ -30,7 +30,7 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const asText = (v) => (v === undefined || v === null ? null : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 const compiled = new Map();
-function cachedCompile(src) {
+export function cachedCompile(src) {
   if (!compiled.has(src)) compiled.set(src, compile(src));
   return compiled.get(src);
 }
@@ -281,7 +281,9 @@ function refreshParents(ctx, child, before, after) {
 function afterSave(ctx, meta, before, rec, opts) {
   writeHistory(ctx, meta, before, rec);
   refreshParents(ctx, meta.name, before, rec);
-  if (!opts.skipAutomation) runAutomations(ctx, meta.name, before, readDecorated(ctx, meta, rec.id));
+  if (!opts.skipAutomation && listAutomations(ctx.db, meta.name).some((r) => r.active)) {
+    runAutomations(ctx, meta.name, before, readDecorated(ctx, meta, rec.id));
+  }
 }
 
 export function createRecord(ctx, object, values = {}, opts = {}) {
@@ -379,7 +381,7 @@ export function restoreRecord(ctx, id) {
 }
 
 export function recycleBin(ctx) {
-  const admin = ctx.user.profile === "admin";
+  const admin = isAdmin(ctx.user);
   const rows = ctx.db.prepare(`SELECT r.id, r.object, r.name, r.deleted_at, r.deleted_by, u.name AS deleted_by_name,
       o.label AS object_label
     FROM records r LEFT JOIN users u ON u.id = r.deleted_by JOIN objects o ON o.name = r.object
@@ -402,12 +404,14 @@ export function relatedLists(ctx, object, id) {
 const ACTIVITY_LINKS = { task: ["what", "who"], event: ["what", "who"], note: ["what"] };
 
 export function timeline(ctx, id) {
+  const linked = ctx.db.prepare(`SELECT id, object FROM records WHERE deleted_at IS NULL
+    AND object IN (${Object.keys(ACTIVITY_LINKS).map(() => "?").join(", ")})
+    AND (json_extract(data, '$.what') = ? OR json_extract(data, '$.who') = ?)`).all(...Object.keys(ACTIVITY_LINKS), id, id);
   const seen = new Map();
-  for (const [object, links] of Object.entries(ACTIVITY_LINKS)) {
-    for (const field of links) {
-      const page = listRecords(ctx, object, { filters: [{ field, op: "eq", value: id }], limit: 500 });
-      for (const rec of page.records) seen.set(rec.id, rec);
-    }
+  for (const object of Object.keys(ACTIVITY_LINKS)) {
+    const ids = linked.filter((r) => r.object === object).map((r) => r.id);
+    if (!ids.length) continue;
+    for (const rec of listRecords(ctx, object, { ids, limit: null }).records) seen.set(rec.id, rec);
   }
   const when = (r) => (r.object === "event" ? r.start : r.object === "task" ? r.due_date ?? r.createdAt : r.createdAt) ?? "";
   return [...seen.values()].sort((a, b) => (when(b) > when(a) ? 1 : when(b) < when(a) ? -1 : 0));

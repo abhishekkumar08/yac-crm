@@ -28,7 +28,7 @@ export default function Kanban({ meta, records, groupField, onMoved }) {
     onMoved({ ...record, [groupField]: next }, record);
     api(`/records/${meta.name}/${record.id}`, { method: "PATCH", body: { [groupField]: next } }).then(
       (saved) => { setMoving(null); onMoved(saved); notify(COPY.LIST.KANBAN_MOVED(saved.name, next ?? COPY.COMMON.BLANK), "success"); },
-      (err) => { setMoving(null); onMoved(record); notify(err.fields ? Object.values(err.fields)[0] : err.message, "error"); },
+      (err) => { setMoving(null); onMoved(record); notify(err.message, "error"); },
     );
   };
 

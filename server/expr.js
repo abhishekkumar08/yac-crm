@@ -1,3 +1,5 @@
+import { pad, ymd } from "../shared/dates.js";
+
 export class ExprError extends Error {}
 
 const TWO_CHAR = ["&&", "||", "==", "!=", "<>", "<=", ">="];
@@ -123,8 +125,6 @@ function parse(src) {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}/;
 const isDate = (v) => typeof v === "string" && DATE_RE.test(v);
-const pad = (n) => String(n).padStart(2, "0");
-const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const dayNumber = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
 const fromDayNumber = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
 const isBlank = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);

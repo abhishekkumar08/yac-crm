@@ -2,21 +2,16 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Input, Modal, Select, Textarea, useNotifications } from "@kasumi/ui";
 import { api } from "@/api.js";
 import { COPY } from "@/copy.js";
+import { COMPUTED_TYPES, FIELD_TYPES as TYPES, FORMULA_RETURN_TYPES as RETURN_TYPES, NUMERIC_TYPES, displayType } from "@shared/field-types.js";
 import { useObjectMeta, useSession } from "@/hooks.js";
 
-const TYPES = ["text", "textarea", "number", "currency", "percent", "date", "datetime", "checkbox", "picklist",
-  "multipicklist", "email", "phone", "url", "lookup", "formula", "rollup", "autonumber"];
-const TYPE_LABELS = { text: "Text", textarea: "Text Area (Long)", number: "Number", currency: "Currency", percent: "Percent",
-  date: "Date", datetime: "Date/Time", checkbox: "Checkbox", picklist: "Picklist", multipicklist: "Picklist (Multi-Select)",
-  email: "Email", phone: "Phone", url: "URL", lookup: "Lookup Relationship", formula: "Formula", rollup: "Roll-Up Summary",
-  autonumber: "Auto Number" };
-const RETURN_TYPES = ["text", "number", "currency", "percent", "date", "checkbox"];
+const TYPE_LABELS = COPY.SETUP.TYPE_LABELS;
 
 function RollupFields({ object, rollup, onChange }) {
   const { objects } = useSession();
   const { meta: child } = useObjectMeta(rollup.child || null);
   const vias = child?.fields.filter((f) => f.type === "lookup" && !f.system && String(f.referenceTo).split(",").includes(object)) ?? [];
-  const numeric = child?.fields.filter((f) => ["number", "currency", "percent"].includes(f.type === "formula" ? f.returnType : f.type)) ?? [];
+  const numeric = child?.fields.filter((f) => f.type !== "rollup" && NUMERIC_TYPES.has(displayType(f))) ?? [];
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Select label={COPY.SETUP.ROLLUP_CHILD} value={rollup.child ?? ""} onChange={(e) => onChange({ ...rollup, child: e.target.value, via: "" })}>
@@ -91,7 +86,7 @@ export default function FieldEditor({ meta, field, open, onClose, onSaved }) {
     );
   };
 
-  const computed = ["formula", "rollup", "autonumber"].includes(form.type);
+  const computed = COMPUTED_TYPES.has(form.type);
   return (
     <Modal open={open} onClose={onClose} size="lg" title={isNew ? COPY.SETUP.NEW_FIELD : COPY.SETUP.EDIT_FIELD} footer={
       <div className="flex justify-end gap-2">

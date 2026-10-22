@@ -1,9 +1,10 @@
 import { Checkbox, Input, Select, Textarea } from "@kasumi/ui";
 import { COPY } from "@/copy.js";
+import { pad } from "@/format.js";
+import { COMPUTED_TYPES } from "@shared/field-types.js";
 import LookupInput from "@/records/LookupInput.jsx";
 import FieldValue from "@/records/FieldValue.jsx";
 
-const pad = (n) => String(n).padStart(2, "0");
 const toLocal = (iso) => {
   if (!iso) return "";
   const d = new Date(iso);
@@ -11,7 +12,7 @@ const toLocal = (iso) => {
 };
 const fromLocal = (v) => (v ? new Date(v).toISOString() : null);
 
-export const isEditable = (field) => !field.system && !field.readonly && !["formula", "rollup", "autonumber"].includes(field.type);
+export const isEditable = (field) => !field.system && !field.readonly && !COMPUTED_TYPES.has(field.type);
 
 export default function FieldInput({ field, value, names = {}, onChange, error, record }) {
   const label = field.label;

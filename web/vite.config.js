@@ -12,7 +12,10 @@ export default defineConfig({
   plugins: [react(), kasumi()],
   resolve: {
     dedupe: ["react", "react-dom", "react-router-dom", "recharts"],
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@shared": fileURLToPath(new URL("../shared", import.meta.url)),
+    },
   },
   css: { postcss: { plugins: [tailwindcss(fileURLToPath(new URL("../tailwind.config.js", import.meta.url))), autoprefixer()] } },
   server: { port: 5180, strictPort: true, proxy: { "/api": "http://127.0.0.1:4400" } },

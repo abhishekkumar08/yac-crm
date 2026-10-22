@@ -5,7 +5,7 @@ import { api, qs } from "@/api.js";
 import { COPY } from "@/copy.js";
 import LookupInput from "@/records/LookupInput.jsx";
 
-const ACCOUNT_FIELD = { name: "account", label: "Account", referenceTo: "account", type: "lookup" };
+const ACCOUNT_FIELD = { name: "account", label: COPY.CONVERT.ACCOUNT, referenceTo: "account", type: "lookup" };
 
 export default function ConvertLeadModal({ lead, open, onClose }) {
   const { notify } = useNotifications();

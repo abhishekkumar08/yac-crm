@@ -16,7 +16,7 @@ function linkFor(record) {
 
 function Composer({ kind, record, onSaved }) {
   const { notify } = useNotifications();
-  const [subject, setSubject] = useState(kind === "call" ? "Call" : kind === "email" ? "Email: " : "");
+  const [subject, setSubject] = useState(kind === "call" ? COPY.ACTIVITY.CALL_SUBJECT : kind === "email" ? COPY.ACTIVITY.EMAIL_SUBJECT : "");
   const [due, setDue] = useState(kind === "task" ? ymd(new Date()) : "");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");

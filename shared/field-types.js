@@ -5,6 +5,9 @@ export const FIELD_TYPES = [
 
 export const COMPUTED_TYPES = new Set(["formula", "rollup", "autonumber"]);
 export const NUMERIC_TYPES = new Set(["number", "currency", "percent"]);
+export const FORMULA_RETURN_TYPES = ["text", "number", "currency", "percent", "date", "checkbox"];
+
+export const aggKey = (a) => (a.fn === "count" ? "count" : `${a.fn}:${a.field}`);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
