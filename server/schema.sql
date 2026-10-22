@@ -71,3 +71,8 @@ CREATE TABLE IF NOT EXISTS org_settings (
 CREATE TABLE IF NOT EXISTS currencies (
   iso_code TEXT PRIMARY KEY, name TEXT NOT NULL, rate REAL NOT NULL, active INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY, record_id TEXT NOT NULL, object TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL,
+  size INTEGER NOT NULL, owner_id TEXT, created_at TEXT NOT NULL, deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS files_record ON files (record_id, deleted_at);

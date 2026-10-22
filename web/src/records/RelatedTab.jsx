@@ -7,6 +7,7 @@ import { COPY } from "@/copy.js";
 import { useApi, useObjectMeta } from "@/hooks.js";
 import FieldValue from "@/records/FieldValue.jsx";
 import RecordModal from "@/records/RecordModal.jsx";
+import FilesCard from "@/records/FilesCard.jsx";
 
 function RelatedList({ list, parent, onChanged }) {
   const { meta } = useObjectMeta(list.object);
@@ -52,10 +53,10 @@ export default function RelatedTab({ object, record, version, onChanged }) {
   const { data, error, loading, reload } = useApi(`/records/${object}/${record.id}/related?v=${version}`);
   if (error) return <ErrorState message={error.message} onRetry={reload} retryLabel={COPY.COMMON.RETRY} />;
   if (loading && !data) return <LoadingCard />;
-  if (!data.length) return <p className="text-body text-fg-muted">{COPY.RECORD.RELATED_EMPTY}</p>;
   return (
     <div className="flex flex-col gap-4">
       {data.map((list) => <RelatedList key={`${list.object}:${list.field}`} list={list} parent={record} onChanged={() => { reload(); onChanged(); }} />)}
+      <FilesCard object={object} recordId={record.id} />
     </div>
   );
 }

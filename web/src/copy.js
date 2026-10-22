@@ -163,6 +163,16 @@ export const COPY = {
     LOOKUP_CLEAR: (label) => `Clear ${label}`,
     READ_ONLY: "Calculated",
   },
+  FILES: {
+    TITLE: "Files",
+    UPLOAD: "Upload Files",
+    DROP_HINT: "Up to 10 MB each.",
+    UPLOADED: (n) => `${n} ${n === 1 ? "file" : "files"} uploaded.`,
+    DELETED: "File deleted.",
+    EMPTY: "No files yet.",
+    SIZE: (bytes) => (bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`),
+    READ_FAILED: (name) => `${name} couldn't be read.`,
+  },
   ACTIVITY: {
     NEW_TASK: "New Task",
     LOG_CALL: "Log a Call",

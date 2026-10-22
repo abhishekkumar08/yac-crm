@@ -9,6 +9,7 @@ import * as records from "./records.js";
 import * as reports from "./reports.js";
 import * as users from "./users.js";
 import * as currency from "./currency.js";
+import * as files from "./files.js";
 import { QueryError, resolveDateLiteral } from "./query.js";
 import { convertLead } from "./convert.js";
 import { massUpdate } from "./mass.js";
@@ -18,7 +19,7 @@ import { COOKIE, login, createSession, sessionUser, destroySession, readCookie }
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError];
+const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError, files.FileError];
 
 const wrap = (fn) => (req, res, next) => {
   try {
@@ -110,7 +111,7 @@ export function createApp(db) {
   const app = express();
   app.disable("x-powered-by");
   const api = express.Router();
-  api.use(express.json({ limit: "10mb" }));
+  api.use(express.json({ limit: "15mb" }));
   api.use((req, res, next) => {
     if (MUTATING.has(req.method) && !req.is("application/json")) {
       return res.status(415).json({ error: "Send JSON." });
@@ -202,6 +203,17 @@ export function createApp(db) {
   }));
   api.get("/records/:object/:id/history", wrap((req) => records.fieldHistory(req.ctx, req.params.id)));
 
+  api.get("/records/:object/:id/files", wrap((req) => files.listFiles(req.ctx, req.params.object, req.params.id)));
+  api.post("/records/:object/:id/files", wrap((req, res) => {
+    res.status(201);
+    return files.addFile(req.ctx, req.params.object, req.params.id, req.body ?? {});
+  }));
+  api.get("/files/:id/download", wrap((req, res) => {
+    const { file, path } = files.readFile(req.ctx, req.params.id);
+    res.set({ "Content-Type": file.type, "Content-Disposition": files.contentDisposition(file.name), "X-Content-Type-Options": "nosniff" });
+    res.sendFile(path);
+  }));
+  api.delete("/files/:id", wrap((req, res) => { files.deleteFile(req.ctx, req.params.id); res.status(204).end(); }));
   api.get("/recycle-bin", wrap((req) => records.recycleBin(req.ctx)));
   api.post("/recycle-bin/:id/restore", wrap((req) => records.restoreRecord(req.ctx, req.params.id)));
   api.post("/leads/:id/convert", wrap((req) => convertLead(req.ctx, req.params.id, req.body ?? {})));
