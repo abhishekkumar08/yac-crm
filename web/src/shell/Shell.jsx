@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Avatar, Button, CommandPalette, IconButton, Input, Menu, TopNav, useTheme, Tooltip } from "@kasumi/ui";
-import { Grip, LogOut, Moon, Search, Settings, Sun, Trash2 } from "lucide-react";
+import { Grip, LogOut, Mail, Moon, Search, Settings, Sun, Trash2 } from "lucide-react";
 import { useSession } from "@/hooks.js";
 import { COPY } from "@/copy.js";
 import { BRAND } from "@/brand.js";
@@ -76,6 +76,7 @@ export default function Shell() {
             trigger={<Button variant="ghost" size="sm" aria-label={user.name}><Avatar name={user.name} size="sm" /></Button>}
             items={[
               { label: user.email, disabled: true, group: user.name },
+              { label: COPY.EMAIL.OUTBOX, icon: Mail, onSelect: () => navigate("/outbox") },
               { label: isDark ? COPY.SHELL.THEME_LIGHT : COPY.SHELL.THEME_DARK, icon: isDark ? Sun : Moon, onSelect: toggleTheme },
               { label: COPY.SHELL.SIGN_OUT, icon: LogOut, tone: "danger", onSelect: signOut },
             ]} />

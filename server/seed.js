@@ -5,6 +5,7 @@ import { seedMetadata, createAutomation } from "./metadata.js";
 import { createRecord, updateRecord } from "./records.js";
 import { saveReport, saveDashboard } from "./reports.js";
 import { saveProcess } from "./approvals.js";
+import { saveTemplate } from "./email.js";
 
 export const DEMO_PASSWORD = "demo1234";
 
@@ -225,6 +226,12 @@ function seedRecords(db, today) {
     { reportId: sources.id, type: "pie", title: "Leads by Source" },
     { reportId: cases.id, type: "donut", title: "Open Cases by Priority" },
   ] });
+  saveTemplate(db, admin.user, { name: "Follow-up after meeting", object: "opportunity",
+    subject: "Next steps for {!Opportunity.Name}",
+    body: "Hi {!Contact.FirstName},\n\nThanks for your time today. As discussed, the next step is: {!Opportunity.NextStep}.\n\nBest,\n{!User.Name}" });
+  saveTemplate(db, admin.user, { name: "Case received", object: "case",
+    subject: "We're on it: case {!Case.CaseNumber}",
+    body: "Hi {!Contact.FirstName},\n\nWe received your request \"{!Case.Subject}\" and will update you soon.\n\n{!User.Name}" });
   saveProcess(db, { object: "opportunity", name: "Large deal review", criteria: "amount >= 100000", approverType: "manager",
     lockRecord: true, approveActions: [{ field: "next_step", value: "'Approved for proposal'" }], rejectActions: [] });
   createAutomation(db, { object: "case", name: "Follow up on high-priority cases", trigger: "create_or_update",

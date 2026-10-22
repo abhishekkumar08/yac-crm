@@ -56,6 +56,11 @@ function toRecord(row) {
 
 const liveRow = (db, id) => db.prepare("SELECT * FROM records WHERE id = ? AND deleted_at IS NULL").get(id);
 
+export function liveRecord(db, id) {
+  const row = liveRow(db, id);
+  return row ? toRecord(row) : null;
+}
+
 function computeFormulas(meta, rec, today) {
   for (const f of meta.fields) {
     if (f.type === "formula") rec[f.name] = safeEval(f.formula, rec, { today }) ?? null;

@@ -13,6 +13,7 @@ import * as files from "./files.js";
 import * as feed from "./feed.js";
 import * as notifications from "./notifications.js";
 import * as approvals from "./approvals.js";
+import * as email from "./email.js";
 import { QueryError, resolveDateLiteral } from "./query.js";
 import { convertLead } from "./convert.js";
 import { massUpdate } from "./mass.js";
@@ -22,7 +23,7 @@ import { COOKIE, login, createSession, sessionUser, destroySession, readCookie }
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError, files.FileError, feed.FeedError, approvals.ApprovalError];
+const BAD_REQUEST = [meta.MetadataError, QueryError, reports.ReportError, CsvError, users.UserError, currency.CurrencyError, files.FileError, feed.FeedError, approvals.ApprovalError, email.EmailError];
 
 const wrap = (fn) => (req, res, next) => {
   try {
@@ -31,6 +32,12 @@ const wrap = (fn) => (req, res, next) => {
   } catch (err) {
     next(err);
   }
+};
+
+const wrapAsync = (fn) => (req, res, next) => {
+  Promise.resolve().then(() => fn(req, res)).then((out) => {
+    if (out !== undefined && !res.headersSent) res.json(out);
+  }, next);
 };
 
 function parseJsonParam(value, fallback) {
@@ -240,6 +247,22 @@ export function createApp(db) {
   api.post("/approvals/:id/decide", wrap((req) => approvals.decide(req.ctx, req.params.id, req.body?.decision, req.body?.comment)));
   api.post("/approvals/:id/recall", wrap((req) => { approvals.recall(req.ctx, req.params.id, req.body?.comment); return { ok: true }; }));
   api.get("/approvals/pending", wrap((req) => approvals.pendingFor(req.ctx)));
+  api.get("/records/:object/:id/email-defaults", wrap((req) => ({
+    ...email.emailDefaults(req.ctx, req.params.object, req.params.id),
+    templates: email.listTemplates(db, req.params.object),
+    delivery: email.getDeliverability(db).enabled ? "smtp" : "outbox",
+  })));
+  api.post("/records/:object/:id/email", wrapAsync((req, res) => {
+    res.status(201);
+    return email.sendEmail(req.ctx, { ...req.body, object: req.params.object, recordId: req.params.id });
+  }));
+  api.get("/outbox", wrap((req) => email.listOutbox(req.ctx)));
+  api.get("/meta/email-templates", wrap((req) => email.listTemplates(db, req.query.object)));
+  api.post("/meta/email-templates", admin, wrap((req, res) => { res.status(201); return email.saveTemplate(db, req.ctx.user, req.body ?? {}); }));
+  api.put("/meta/email-templates/:id", admin, wrap((req) => email.saveTemplate(db, req.ctx.user, { ...req.body, id: req.params.id })));
+  api.delete("/meta/email-templates/:id", admin, wrap((req, res) => { email.deleteTemplate(db, req.params.id); res.status(204).end(); }));
+  api.get("/meta/deliverability", admin, wrap(() => email.getDeliverability(db)));
+  api.put("/meta/deliverability", admin, wrap((req) => email.saveDeliverability(db, req.body ?? {})));
   api.get("/recycle-bin", wrap((req) => records.recycleBin(req.ctx)));
   api.post("/recycle-bin/:id/restore", wrap((req) => records.restoreRecord(req.ctx, req.params.id)));
   api.post("/leads/:id/convert", wrap((req) => convertLead(req.ctx, req.params.id, req.body ?? {})));

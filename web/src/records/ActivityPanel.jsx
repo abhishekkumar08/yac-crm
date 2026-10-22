@@ -5,6 +5,7 @@ import { CalendarDays, CheckSquare, Mail, Phone, StickyNote } from "lucide-react
 import { api } from "@/api.js";
 import { COPY } from "@/copy.js";
 import { useApi } from "@/hooks.js";
+import EmailComposer from "@/records/EmailComposer.jsx";
 import { formatDate, formatDateTime, ymd } from "@/format.js";
 
 const PEOPLE = new Set(["contact", "lead"]);
@@ -16,7 +17,7 @@ function linkFor(record) {
 
 function Composer({ kind, record, onSaved }) {
   const { notify } = useNotifications();
-  const [subject, setSubject] = useState(kind === "call" ? COPY.ACTIVITY.CALL_SUBJECT : kind === "email" ? COPY.ACTIVITY.EMAIL_SUBJECT : "");
+  const [subject, setSubject] = useState(kind === "call" ? COPY.ACTIVITY.CALL_SUBJECT : "");
   const [due, setDue] = useState(kind === "task" ? ymd(new Date()) : "");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -28,7 +29,6 @@ function Composer({ kind, record, onSaved }) {
     const link = linkFor(record);
     if (kind === "task") return ["task", { subject, due_date: due || null, description: body || null, ...link }];
     if (kind === "call") return ["task", { subject, type: "Call", status: "Completed", due_date: ymd(new Date()), description: body || null, ...link }];
-    if (kind === "email") return ["task", { subject, type: "Email", status: "Completed", due_date: ymd(new Date()), description: body || null, ...link }];
     if (kind === "event") return ["event", { subject, start: start ? new Date(start).toISOString() : null, end: end ? new Date(end).toISOString() : null, description: body || null, ...link }];
     return ["note", { title: subject, body: body || null, what: record.id }];
   };
@@ -46,7 +46,6 @@ function Composer({ kind, record, onSaved }) {
   const subjectError = errors.subject ?? errors.title;
   return (
     <form onSubmit={save} className="flex flex-col gap-3 pt-3" noValidate>
-      {kind === "email" && <Alert tone="info" variant="inline">{COPY.ACTIVITY.EMAIL_NOTE}</Alert>}
       <Input label={kind === "note" ? COPY.ACTIVITY.TITLE : COPY.ACTIVITY.SUBJECT} value={subject} onChange={(e) => setSubject(e.target.value)} required error={subjectError} />
       {kind === "task" && <Input label={COPY.ACTIVITY.DUE} type="date" value={due} onChange={(e) => setDue(e.target.value)} error={errors.due_date} />}
       {kind === "event" && (
@@ -89,9 +88,11 @@ export default function ActivityPanel({ record, version, onChanged }) {
   const upcoming = items.filter((i) => (i.object === "task" && i.status !== "Completed") || (i.object === "event" && i.start?.slice(0, 10) >= today));
   const past = items.filter((i) => !upcoming.includes(i));
   const tabs = [
-    ["task", COPY.ACTIVITY.NEW_TASK], ["call", COPY.ACTIVITY.LOG_CALL], ["event", COPY.ACTIVITY.NEW_EVENT],
-    ["email", COPY.ACTIVITY.LOG_EMAIL], ["note", COPY.ACTIVITY.NEW_NOTE],
-  ].map(([id, label]) => ({ id, label, content: <Composer kind={id} record={record} onSaved={refresh} /> }));
+    ...[["task", COPY.ACTIVITY.NEW_TASK], ["call", COPY.ACTIVITY.LOG_CALL], ["event", COPY.ACTIVITY.NEW_EVENT]]
+      .map(([id, label]) => ({ id, label, content: <Composer kind={id} record={record} onSaved={refresh} /> })),
+    { id: "email", label: COPY.ACTIVITY.EMAIL, content: <EmailComposer record={record} onSent={refresh} /> },
+    { id: "note", label: COPY.ACTIVITY.NEW_NOTE, content: <Composer kind="note" record={record} onSaved={refresh} /> },
+  ];
 
   return (
     <Card>

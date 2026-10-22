@@ -110,3 +110,13 @@ CREATE TABLE IF NOT EXISTS approval_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL, action TEXT NOT NULL, actor_id TEXT NOT NULL,
   comment TEXT, at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS email_templates (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, object TEXT, subject TEXT NOT NULL, body TEXT NOT NULL,
+  created_by TEXT, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS email_messages (
+  id TEXT PRIMARY KEY, record_id TEXT NOT NULL, object TEXT NOT NULL, from_address TEXT NOT NULL, to_addresses TEXT NOT NULL,
+  cc_addresses TEXT, bcc_addresses TEXT, subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL,
+  transport TEXT NOT NULL, error TEXT, sent_by TEXT NOT NULL, sent_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS email_messages_record ON email_messages (record_id);

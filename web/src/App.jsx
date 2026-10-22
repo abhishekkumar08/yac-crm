@@ -14,6 +14,7 @@ import SearchResults from "@/pages/SearchResults.jsx";
 import RecycleBin from "@/pages/RecycleBin.jsx";
 import CalendarPage from "@/pages/CalendarPage.jsx";
 import Chatter from "@/pages/Chatter.jsx";
+import Outbox from "@/pages/Outbox.jsx";
 import Forecasts from "@/pages/Forecasts.jsx";
 import Reports from "@/insight/Reports.jsx";
 import ReportPage from "@/insight/ReportPage.jsx";
@@ -99,6 +100,7 @@ export default function App() {
           <Route path="recycle-bin" element={<RecycleBin />} />
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="chatter" element={<Chatter />} />
+          <Route path="outbox" element={<Outbox />} />
           <Route path="forecasts" element={<Forecasts />} />
           <Route path="reports" element={<Reports />} />
           <Route path="reports/:id" element={<ReportPage />} />

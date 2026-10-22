@@ -12,11 +12,14 @@ import Sharing from "@/setup/Sharing.jsx";
 import Automation from "@/setup/Automation.jsx";
 import Currencies from "@/setup/Currencies.jsx";
 import ApprovalProcesses from "@/setup/ApprovalProcesses.jsx";
+import EmailTemplates from "@/setup/EmailTemplates.jsx";
+import Deliverability from "@/setup/Deliverability.jsx";
 
 const NAV = [
   ["/setup", COPY.SETUP.HOME], ["/setup/objects", COPY.SETUP.OBJECT_MANAGER], ["/setup/users", COPY.SETUP.USERS],
   ["/setup/roles", COPY.SETUP.ROLES], ["/setup/sharing", COPY.SETUP.SHARING], ["/setup/automation", COPY.SETUP.AUTOMATION],
   ["/setup/approvals", COPY.SETUP.APPROVALS],
+  ["/setup/email-templates", COPY.SETUP.TEMPLATES], ["/setup/deliverability", COPY.SETUP.DELIVERABILITY],
   ["/setup/currencies", COPY.SETUP.CURRENCY.TITLE],
 ];
 
@@ -44,6 +47,8 @@ export default function SetupRoutes() {
           <Route path="automation" element={<Automation />} />
           <Route path="currencies" element={<Currencies />} />
           <Route path="approvals" element={<ApprovalProcesses />} />
+          <Route path="email-templates" element={<EmailTemplates />} />
+          <Route path="deliverability" element={<Deliverability />} />
         </Routes>
       </div>
     </div>
