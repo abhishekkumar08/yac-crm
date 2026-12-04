@@ -87,6 +87,7 @@ export default function Shell() {
         items={tabs.map((t) => ({ label: t.label, to: t.to, active: isActive(t, pathname) }))} />
       <main className="mx-auto w-full max-w-[1600px] px-gutter pb-24 pt-6 lg:pb-6">
         <Outlet />
+        <footer className="mt-8 text-center text-caption text-fg-muted">{COPY.SHELL.VERSION}</footer>
       </main>
       <BottomBar className="lg:hidden" label={COPY.SHELL.NAV_LABEL} navigation={[
         { name: COPY.SHELL.PAGES["@home"], href: "/", icon: Home },

@@ -1,6 +1,6 @@
 {
   "name": "yac-crm",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "YAC CRM: accounts, contacts, leads, opportunities, cases, reports and setup. Local only.",

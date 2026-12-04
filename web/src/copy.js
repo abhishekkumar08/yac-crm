@@ -42,6 +42,7 @@ export const COPY = {
     ASSURANCE: "Runs locally. Your data never leaves this machine.",
   },
   SHELL: {
+    VERSION: `v${import.meta.env.APP_VERSION}`,
     APP_LAUNCHER: "App Launcher",
     MORE: "More",
     APPS: "Apps",

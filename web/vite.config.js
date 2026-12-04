@@ -4,12 +4,14 @@ import { kasumi } from "@kasumi/ui/vite";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "tailwindcss";
 import autoprefixer from "autoprefixer";
+import pkg from "../package.json" with { type: "json" };
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   root,
   plugins: [react(), kasumi()],
+  define: { "import.meta.env.APP_VERSION": JSON.stringify(pkg.version) },
   resolve: {
     dedupe: ["react", "react-dom", "react-router-dom", "recharts", "lucide-react"],
     alias: {
