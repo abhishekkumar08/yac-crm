@@ -1,36 +1,39 @@
-import { isAdmin } from "./metadata.js";
+import { isAdminProfile, ctxForUserId } from "./context.js";
 
-export function subordinateUserIds(db, user) {
-  const rows = db.prepare(`
-    WITH RECURSIVE below(id) AS (
-      SELECT id FROM roles WHERE parent_id = ?
-      UNION SELECT r.id FROM roles r JOIN below b ON r.parent_id = b.id
-    )
-    SELECT id FROM users WHERE role_id IN (SELECT id FROM below) AND id != ?`).all(user.roleId ?? null, user.id);
-  return [user.id, ...rows.map((r) => r.id)];
+export const isAdmin = (user) => isAdminProfile(user?.profile);
+
+const sharingOf = (ctx, object) => ctx.meta.byName.get(object)?.sharing;
+const hasPrivateFlag = (ctx, object) => (ctx.meta.fields.get(object) ?? []).some((f) => f.name === "is_private");
+
+function chainOf(ctx) {
+  if (!ctx.chain) throw new Error("Sharing context missing for a non-admin user.");
+  return ctx.chain;
 }
 
-const sharingOf = (db, object) => db.prepare("SELECT sharing FROM objects WHERE name = ?").get(object)?.sharing;
-const hasPrivateFlag = (db, object) => Boolean(db.prepare("SELECT 1 FROM fields WHERE object = ? AND name = 'is_private'").get(object));
-
-export function visibilityClause(db, user, object, alias = "r") {
-  if (isAdmin(user)) return { sql: "", params: [] };
-  const privateObject = sharingOf(db, object) === "private";
-  if (!privateObject && !hasPrivateFlag(db, object)) return { sql: "", params: [] };
-  const ids = subordinateUserIds(db, user);
+export function visibilityClause(ctx, object, alias = "r") {
+  if (isAdmin(ctx.user)) return { sql: "", params: [] };
+  const privateObject = sharingOf(ctx, object) === "private";
+  if (!privateObject && !hasPrivateFlag(ctx, object)) return { sql: "", params: [] };
+  const ids = chainOf(ctx);
   const inChain = `${alias}.owner_id IN (${ids.map(() => "?").join(", ")})`;
   if (privateObject) return { sql: inChain, params: ids };
-  return { sql: `(coalesce(json_extract(${alias}.data, '$.is_private'), 0) = 0 OR ${inChain})`, params: ids };
+  return { sql: `(coalesce(${ctx.db.bool(`${alias}.data`, "is_private")}, 0) = 0 OR ${inChain})`, params: ids };
 }
 
-export function canRead(db, user, record) {
-  if (isAdmin(user)) return true;
-  if (!record.is_private && sharingOf(db, record.object) !== "private") return true;
-  return subordinateUserIds(db, user).includes(record.ownerId);
+export function canRead(ctx, record) {
+  if (isAdmin(ctx.user)) return true;
+  if (!record.is_private && sharingOf(ctx, record.object) !== "private") return true;
+  return chainOf(ctx).includes(record.ownerId);
 }
 
-export function canEdit(db, user, record) {
-  if (isAdmin(user)) return true;
-  if (!record.is_private && sharingOf(db, record.object) === "public_rw") return true;
-  return subordinateUserIds(db, user).includes(record.ownerId);
+export function canEdit(ctx, record) {
+  if (isAdmin(ctx.user)) return true;
+  if (ctx.user.profile === "readonly") return false;
+  if (!record.is_private && sharingOf(ctx, record.object) === "public_rw") return true;
+  return chainOf(ctx).includes(record.ownerId);
+}
+
+export async function userCanRead(ctx, userId, record) {
+  const other = await ctxForUserId(ctx, userId);
+  return Boolean(other) && canRead(other, record);
 }

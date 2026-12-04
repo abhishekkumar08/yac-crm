@@ -1,9 +1,10 @@
-import { newId, now, tx } from "./db.js";
+import { newId, now, marks } from "./db.js";
 import { check } from "./expr.js";
-import { getObject, isAdmin } from "./metadata.js";
+import { getObject } from "./metadata.js";
 import { getRecord, updateRecord, resolveNames, cachedCompile, ForbiddenError } from "./records.js";
-import { canEdit } from "./sharing.js";
+import { canEdit, isAdmin } from "./sharing.js";
 import { notify } from "./notifications.js";
+import { assertFeature, assertWritable } from "./plans.js";
 
 export class ApprovalError extends Error {}
 
@@ -20,6 +21,7 @@ function checkExpr(fields, src) {
 }
 
 function validateActions(fields, actions = []) {
+  if (!Array.isArray(actions)) throw new ApprovalError("Field updates must be a list.");
   for (const a of actions) {
     const target = fields.find((f) => f.name === a.field);
     if (!target || target.readonly || target.system) throw new ApprovalError(`${a.field} cannot be set by an approval.`);
@@ -27,19 +29,23 @@ function validateActions(fields, actions = []) {
   }
 }
 
-export function listProcesses(db, object) {
+export async function listProcesses(ctx, object) {
   const rows = object
-    ? db.prepare("SELECT * FROM approval_processes WHERE object = ? ORDER BY sort, name").all(object)
-    : db.prepare("SELECT * FROM approval_processes ORDER BY object, sort, name").all();
+    ? await ctx.db.all("SELECT * FROM approval_processes WHERE org_id = ? AND object = ? ORDER BY sort, name", ctx.orgId, object)
+    : await ctx.db.all("SELECT * FROM approval_processes WHERE org_id = ? ORDER BY object, sort, name", ctx.orgId);
   return rows.map(processFromRow);
 }
 
-export function saveProcess(db, def) {
-  const { fields } = getObject(db, def.object);
+const processRow = (ctx, id) => ctx.db.get("SELECT * FROM approval_processes WHERE org_id = ? AND id = ?", ctx.orgId, id);
+
+export async function saveProcess(ctx, def, { skipPlan = false } = {}) {
+  if (!skipPlan) assertFeature(ctx, "approvals");
+  const { fields } = getObject(ctx, def.object);
   if (!String(def.name ?? "").trim()) throw new ApprovalError("Enter a process name.");
   checkExpr(fields, def.criteria || "TRUE");
   if (!["manager", "user"].includes(def.approverType)) throw new ApprovalError("Choose who approves.");
-  if (def.approverType === "user" && !db.prepare("SELECT 1 FROM users WHERE id = ? AND active = 1").get(def.approverId ?? "")) {
+  if (def.approverType === "user"
+    && !(await ctx.db.get("SELECT 1 AS x FROM users WHERE org_id = ? AND id = ? AND active = 1", ctx.orgId, String(def.approverId ?? "")))) {
     throw new ApprovalError("Choose the approver.");
   }
   validateActions(fields, def.approveActions);
@@ -48,101 +54,110 @@ export function saveProcess(db, def) {
     def.lockRecord === false ? 0 : 1, JSON.stringify(def.approveActions ?? []), JSON.stringify(def.rejectActions ?? []),
     def.active === false ? 0 : 1, Number(def.sort ?? 0)];
   if (def.id) {
-    db.prepare(`UPDATE approval_processes SET object = ?, name = ?, criteria = ?, approver_type = ?, approver_id = ?,
-      lock_record = ?, approve_actions = ?, reject_actions = ?, active = ?, sort = ? WHERE id = ?`).run(...values, def.id);
-    return processFromRow(db.prepare("SELECT * FROM approval_processes WHERE id = ?").get(def.id));
+    if (!(await processRow(ctx, def.id))) throw new ApprovalError("Approval process not found.");
+    await ctx.db.run(`UPDATE approval_processes SET object = ?, name = ?, criteria = ?, approver_type = ?, approver_id = ?,
+      lock_record = ?, approve_actions = ?, reject_actions = ?, active = ?, sort = ? WHERE org_id = ? AND id = ?`, ...values, ctx.orgId, def.id);
+    return processFromRow(await processRow(ctx, def.id));
   }
   const id = newId("04a");
-  db.prepare(`INSERT INTO approval_processes (object, name, criteria, approver_type, approver_id, lock_record, approve_actions,
-    reject_actions, active, sort, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, id);
-  return processFromRow(db.prepare("SELECT * FROM approval_processes WHERE id = ?").get(id));
+  await ctx.db.run(`INSERT INTO approval_processes (object, name, criteria, approver_type, approver_id, lock_record, approve_actions,
+    reject_actions, active, sort, org_id, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...values, ctx.orgId, id);
+  return processFromRow(await processRow(ctx, id));
 }
 
-export function deleteProcess(db, id) {
-  if (db.prepare("SELECT 1 FROM approval_requests WHERE process_id = ? AND status = 'pending'").get(id)) {
+export async function deleteProcess(ctx, id) {
+  if (!(await processRow(ctx, id))) throw new ApprovalError("Approval process not found.");
+  if (await ctx.db.get("SELECT 1 AS x FROM approval_requests WHERE org_id = ? AND process_id = ? AND status = 'pending'", ctx.orgId, id)) {
     throw new ApprovalError("Some records are still waiting on this process.");
   }
-  db.prepare("DELETE FROM approval_processes WHERE id = ?").run(id);
+  await ctx.db.run("DELETE FROM approval_processes WHERE org_id = ? AND id = ?", ctx.orgId, id);
 }
 
-function managerOf(db, userId) {
-  return db.prepare(`SELECT u.id FROM users me JOIN roles r ON r.id = me.role_id JOIN users u ON u.role_id = r.parent_id
-    WHERE me.id = ? AND u.active = 1 ORDER BY u.name LIMIT 1`).get(userId)?.id ?? null;
+async function managerOf(ctx, userId) {
+  return (await ctx.db.get(`SELECT u.id FROM users me JOIN roles r ON r.id = me.role_id JOIN users u ON u.role_id = r.parent_id
+    WHERE me.org_id = ? AND me.id = ? AND u.org_id = me.org_id AND u.active = 1 ORDER BY u.name LIMIT 1`, ctx.orgId, userId))?.id ?? null;
 }
 
-const pendingRow = (db, recordId) => db.prepare("SELECT * FROM approval_requests WHERE record_id = ? AND status = 'pending'").get(recordId);
-const userName = (db, id) => db.prepare("SELECT name FROM users WHERE id = ?").get(id)?.name ?? "";
+const pendingRow = (ctx, recordId) => ctx.db.get("SELECT * FROM approval_requests WHERE org_id = ? AND record_id = ? AND status = 'pending'",
+  ctx.orgId, recordId);
+const userName = async (ctx, id) => (await ctx.db.get("SELECT name FROM users WHERE org_id = ? AND id = ?", ctx.orgId, id))?.name ?? "";
 const linkFor = (object, id) => `/r/${object}/${id}`;
 
-function addHistory(db, requestId, action, actorId, comment) {
-  db.prepare("INSERT INTO approval_history (request_id, action, actor_id, comment, at) VALUES (?, ?, ?, ?, ?)")
-    .run(requestId, action, actorId, comment || null, now());
+async function addHistory(ctx, requestId, action, actorId, comment) {
+  await ctx.db.run("INSERT INTO approval_history (org_id, request_id, action, actor_id, comment, at) VALUES (?, ?, ?, ?, ?, ?)",
+    ctx.orgId, requestId, action, actorId, comment ? String(comment).slice(0, 2000) : null, now());
 }
 
-export function submit(ctx, object, recordId, comment) {
-  const record = getRecord(ctx, object, recordId);
-  if (!canEdit(ctx.db, ctx.user, record)) throw new ForbiddenError("You can't submit a record you can't edit.");
-  if (pendingRow(ctx.db, recordId)) throw new ApprovalError("This record is already waiting for approval.");
-  const process = listProcesses(ctx.db, object).find((p) => p.active && cachedCompile(p.criteria)(record, { today: ctx.today }));
+const requestById = async (ctx, id) => requestFromRow(await ctx.db.get("SELECT * FROM approval_requests WHERE org_id = ? AND id = ?", ctx.orgId, id));
+
+export async function submit(ctx, object, recordId, comment) {
+  assertWritable(ctx);
+  const record = await getRecord(ctx, object, recordId);
+  if (!canEdit(ctx, record)) throw new ForbiddenError("You can't submit a record you can't edit.");
+  if (await pendingRow(ctx, recordId)) throw new ApprovalError("This record is already waiting for approval.");
+  const process = (await listProcesses(ctx, object)).find((p) => p.active && cachedCompile(p.criteria)(record, { today: ctx.today }));
   if (!process) throw new ApprovalError("No approval process applies to this record.");
-  const approverId = process.approverType === "user" ? process.approverId : managerOf(ctx.db, ctx.user.id);
+  const approverId = process.approverType === "user" ? process.approverId : await managerOf(ctx, ctx.user.id);
   if (!approverId) throw new ApprovalError("There's no manager to approve this. Ask an admin to set your role.");
-  return tx(ctx.db, () => {
+  return ctx.db.tx(async () => {
     const id = newId("04i");
-    ctx.db.prepare(`INSERT INTO approval_requests (id, process_id, object, record_id, status, submitted_by, approver_id, submitted_at)
-      VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`).run(id, process.id, object, recordId, ctx.user.id, approverId, now());
-    addHistory(ctx.db, id, "submitted", ctx.user.id, comment);
-    notify(ctx.db, approverId, { type: "approval", title: `${userName(ctx.db, ctx.user.id)} requested approval for ${record.name ?? ""}`,
+    await ctx.db.run(`INSERT INTO approval_requests (org_id, id, process_id, object, record_id, status, submitted_by, approver_id, submitted_at)
+      VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`, ctx.orgId, id, process.id, object, recordId, ctx.user.id, approverId, now());
+    await addHistory(ctx, id, "submitted", ctx.user.id, comment);
+    await notify(ctx, approverId, { type: "approval", title: `${await userName(ctx, ctx.user.id)} requested approval for ${record.name ?? ""}`,
       body: comment || null, link: linkFor(object, recordId) });
-    return requestFromRow(ctx.db.prepare("SELECT * FROM approval_requests WHERE id = ?").get(id));
+    return requestById(ctx, id);
   });
 }
 
-function pendingRequest(ctx, requestId) {
-  const row = ctx.db.prepare("SELECT * FROM approval_requests WHERE id = ? AND status = 'pending'").get(requestId);
+async function pendingRequest(ctx, requestId) {
+  const row = await ctx.db.get("SELECT * FROM approval_requests WHERE org_id = ? AND id = ? AND status = 'pending'", ctx.orgId, requestId);
   if (!row) throw new ApprovalError("That approval request is no longer pending.");
   return row;
 }
 
-export function decide(ctx, requestId, decision, comment) {
+export async function decide(ctx, requestId, decision, comment) {
+  assertWritable(ctx);
   if (!["approve", "reject"].includes(decision)) throw new ApprovalError("Choose approve or reject.");
-  const row = pendingRequest(ctx, requestId);
+  const row = await pendingRequest(ctx, requestId);
   if (row.approver_id !== ctx.user.id && !isAdmin(ctx.user)) throw new ApprovalError("Only the approver can decide on this request.");
-  const process = processFromRow(ctx.db.prepare("SELECT * FROM approval_processes WHERE id = ?").get(row.process_id));
+  const process = processFromRow(await processRow(ctx, row.process_id));
   const status = decision === "approve" ? "approved" : "rejected";
-  return tx(ctx.db, () => {
-    ctx.db.prepare("UPDATE approval_requests SET status = ?, decided_at = ? WHERE id = ?").run(status, now(), requestId);
-    addHistory(ctx.db, requestId, status, ctx.user.id, comment);
-    const record = getRecord({ ...ctx, user: { ...ctx.user, profile: "admin" } }, row.object, row.record_id);
+  return ctx.db.tx(async () => {
+    await ctx.db.run("UPDATE approval_requests SET status = ?, decided_at = ? WHERE org_id = ? AND id = ?", status, now(), ctx.orgId, requestId);
+    await addHistory(ctx, requestId, status, ctx.user.id, comment);
+    const record = await getRecord({ ...ctx, user: { ...ctx.user, profile: "admin" } }, row.object, row.record_id);
     const patch = Object.fromEntries((decision === "approve" ? process.approveActions : process.rejectActions)
       .map((a) => [a.field, cachedCompile(a.value)(record, { today: ctx.today })]));
-    if (Object.keys(patch).length) updateRecord(ctx, row.object, row.record_id, patch, { system: true });
-    notify(ctx.db, row.submitted_by, { type: "approval", title: `${record.name ?? ""} was ${status}`, body: comment || null,
+    if (Object.keys(patch).length) await updateRecord(ctx, row.object, row.record_id, patch, { system: true });
+    await notify(ctx, row.submitted_by, { type: "approval", title: `${record.name ?? ""} was ${status}`, body: comment || null,
       link: linkFor(row.object, row.record_id) });
-    return requestFromRow(ctx.db.prepare("SELECT * FROM approval_requests WHERE id = ?").get(requestId));
+    return requestById(ctx, requestId);
   });
 }
 
-export function recall(ctx, requestId, comment) {
-  const row = pendingRequest(ctx, requestId);
+export async function recall(ctx, requestId, comment) {
+  const row = await pendingRequest(ctx, requestId);
   if (row.submitted_by !== ctx.user.id && !isAdmin(ctx.user)) throw new ApprovalError("Only the submitter or an admin can recall this request.");
-  ctx.db.prepare("UPDATE approval_requests SET status = 'recalled', decided_at = ? WHERE id = ?").run(now(), requestId);
-  addHistory(ctx.db, requestId, "recalled", ctx.user.id, comment);
+  await ctx.db.run("UPDATE approval_requests SET status = 'recalled', decided_at = ? WHERE org_id = ? AND id = ?", now(), ctx.orgId, requestId);
+  await addHistory(ctx, requestId, "recalled", ctx.user.id, comment);
 }
 
-export function pendingFor(ctx) {
-  const rows = ctx.db.prepare(`SELECT q.*, r.name AS record_name FROM approval_requests q JOIN records r ON r.id = q.record_id
-    WHERE q.status = 'pending' AND q.approver_id = ? AND r.deleted_at IS NULL ORDER BY q.submitted_at`).all(ctx.user.id);
-  const names = resolveNames(ctx.db, rows.map((r) => r.submitted_by));
+export async function pendingFor(ctx) {
+  const rows = await ctx.db.all(`SELECT q.*, r.name AS record_name FROM approval_requests q JOIN records r ON r.id = q.record_id
+    WHERE q.org_id = ? AND q.status = 'pending' AND q.approver_id = ? AND r.deleted_at IS NULL ORDER BY q.submitted_at`, ctx.orgId, ctx.user.id);
+  const names = await resolveNames(ctx, rows.map((r) => r.submitted_by));
   return rows.map((r) => ({ ...requestFromRow(r), recordName: r.record_name, submittedByName: names.get(r.submitted_by) ?? null }));
 }
 
-export function historyFor(ctx, object, recordId) {
-  getRecord(ctx, object, recordId);
-  const requests = ctx.db.prepare("SELECT * FROM approval_requests WHERE record_id = ? ORDER BY submitted_at DESC, rowid DESC").all(recordId);
-  const steps = requests.length ? ctx.db.prepare(`SELECT * FROM approval_history WHERE request_id IN (${requests.map(() => "?").join(", ")}) ORDER BY id`)
-    .all(...requests.map((r) => r.id)) : [];
-  const names = resolveNames(ctx.db, [...requests.map((r) => r.approver_id), ...steps.map((s) => s.actor_id)]);
+export async function historyFor(ctx, object, recordId) {
+  await getRecord(ctx, object, recordId);
+  const requests = await ctx.db.all("SELECT * FROM approval_requests WHERE org_id = ? AND record_id = ? ORDER BY submitted_at DESC, id DESC",
+    ctx.orgId, recordId);
+  const ids = requests.map((r) => r.id);
+  const steps = ids.length ? await ctx.db.all(`SELECT * FROM approval_history WHERE org_id = ? AND request_id IN (${marks(ids)}) ORDER BY id`,
+    ctx.orgId, ...ids) : [];
+  const names = await resolveNames(ctx, [...requests.map((r) => r.approver_id), ...steps.map((s) => s.actor_id)]);
   return requests.map((r) => ({
     ...requestFromRow(r), approverName: names.get(r.approver_id) ?? null,
     steps: steps.filter((s) => s.request_id === r.id).map((s) => ({ action: s.action, actorId: s.actor_id,
@@ -150,16 +165,16 @@ export function historyFor(ctx, object, recordId) {
   }));
 }
 
-export function clearPending(ctx, recordId) {
-  const row = pendingRow(ctx.db, recordId);
+export async function clearPending(ctx, recordId) {
+  const row = await pendingRow(ctx, recordId);
   if (!row) return;
-  ctx.db.prepare("UPDATE approval_requests SET status = 'recalled', decided_at = ? WHERE id = ?").run(now(), row.id);
-  addHistory(ctx.db, row.id, "recalled", ctx.user.id, "Record deleted");
+  await ctx.db.run("UPDATE approval_requests SET status = 'recalled', decided_at = ? WHERE org_id = ? AND id = ?", now(), ctx.orgId, row.id);
+  await addHistory(ctx, row.id, "recalled", ctx.user.id, "Record deleted");
 }
 
-export function assertUnlocked(ctx, recordId) {
-  const row = pendingRow(ctx.db, recordId);
+export async function assertUnlocked(ctx, recordId) {
+  const row = await pendingRow(ctx, recordId);
   if (!row || isAdmin(ctx.user) || row.approver_id === ctx.user.id) return;
-  const lock = ctx.db.prepare("SELECT lock_record FROM approval_processes WHERE id = ?").get(row.process_id)?.lock_record;
+  const lock = (await ctx.db.get("SELECT lock_record FROM approval_processes WHERE org_id = ? AND id = ?", ctx.orgId, row.process_id))?.lock_record;
   if (lock) throw new ForbiddenError("This record is locked while it waits for approval.");
 }
